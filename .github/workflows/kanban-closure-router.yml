@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/kanban-closure-router.yml`
-# (blob 908caa6aa7109731eb9954c2dabedb23eeef315a) folded with the private source repo's own caller of it,
+# (blob 87ce42fa3911fc769fa156353433f677e35be596) folded with the private source repo's own caller of it,
 # `.github/workflows/kanban-closure-caller.yml` (blob 14a6f1cead7f56f5f0d5a41ac44c4013da2bb400), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -84,8 +84,11 @@ jobs:
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5
     steps:
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a token that may take a label off this repo's PR
-        id: app-token
+        id: app-token-try1
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -96,9 +99,32 @@ jobs:
           # pull-requests WRITE as well as an issues one (dispatch-sweep.yml's sweep mint).
           permission-issues: write
           permission-pull-requests: write
+      - name: Mint a token that may take a label off this repo's PR, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Mint a token that may take a label off this repo's PR, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
       - name: Take needs-human off the closed PR
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
@@ -124,8 +150,32 @@ jobs:
     steps:
       # The mapping is read from this repo's tools checkout, not from a copy in
       # this file: one definition of branch -> Status ((internal ref)).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -159,7 +209,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.org-config-token.outputs.token }}
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
@@ -168,8 +218,11 @@ jobs:
       # by `owner:` (a repo-scoped token cannot reach an org ProjectV2; the label
       # and comment writes below are cross-repo besides), with no fallback to a
       # PAT -- it would let a broken App path look like a working migration.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
-        id: app-token
+        id: app-token-try1
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -196,6 +249,31 @@ jobs:
           # cross-repo, and `organization-projects` is an org-level grant
           # regardless. Scopes are what the calls document, not what a run has
           # proven; an under-scoped token fails at the call site ((internal ref)).
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
           permission-contents: read
           permission-issues: write
           permission-pull-requests: read
@@ -236,7 +314,7 @@ jobs:
           REPO_FULL: ${{ github.repository }}
           # The App token rather than the caller's GITHUB_TOKEN: this step's project
           # reads and the override mapper are cross-repo.
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
 
@@ -247,7 +325,7 @@ jobs:
 
           SIBLING="false"
           # SET WHEN THE OVERRIDE COULD NOT BE USED ((internal ref)): the same
-          # visibility mechanism as SIBLING, a card the weekly pass must disposition.
+          # visibility mechanism as SIBLING, a card the twice-weekly pass must disposition.
           # UNUSABLE, NOT UNREADABLE ((internal ref)): a `.kanban.yml` that cannot be
           # fetched AND one that names an undeclared Status both land here; the
           # mapper says which on stderr, this flag only says "we could not tell".
@@ -284,7 +362,7 @@ jobs:
                 # and refusing by writing NOTHING hands the decision to the built-in
                 # "Item closed" automation, which sets `Cancelled` -- so "we could
                 # not tell" is expressed AS A WRITE (the selftest pins both halves).
-                echo "::warning::the Status mapping for $REPO_FULL could not be used (see the error above: a .kanban.yml that is unreadable or names a Status the mapping does not declare, or -- for a merge to staging -- an inventory row that could not be read), so the Status for $BASE_REF is UNKNOWN. Writing the non-terminal holding state and labelling the card for the weekly pass -- publishing nothing would let the built-in Item-closed automation set Cancelled (.github#157)."
+                echo "::warning::the Status mapping for $REPO_FULL could not be used (see the error above: a .kanban.yml that is unreadable or names a Status the mapping does not declare, or -- for a merge to staging -- an inventory row that could not be read), so the Status for $BASE_REF is UNKNOWN. Writing the non-terminal holding state and labelling the card for the twice-weekly pass -- publishing nothing would let the built-in Item-closed automation set Cancelled (.github#157)."
                 STATUS="On dev"
                 UNUSABLE_OVERRIDE="true"
               fi
@@ -295,7 +373,7 @@ jobs:
                   # A PR merged into a SIBLING feature branch deploys nothing by
                   # itself; its content ships inside the parent PR ((internal ref)
                   # mechanism 1). On dev + the sibling-merge label is the visible
-                  # holding state the weekly pass dispositions; skipping the write
+                  # holding state the twice-weekly pass dispositions; skipping the write
                   # would let "Item closed" set Cancelled (Bugbot on (internal ref)).
                   STATUS="On dev"
                   SIBLING="true"
@@ -340,7 +418,7 @@ jobs:
       - name: Update Status on the kanban
         if: steps.target.outputs.status != ''
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           ORG: ${{ 'tracebloc' }}
           PROJECT_NUMBER: ${{ 2 }}
           STATUS_NAME: ${{ steps.target.outputs.status }}
@@ -580,7 +658,7 @@ jobs:
       - name: Label a card whose override could not be used
         if: steps.target.outputs.unusable_override == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
@@ -601,7 +679,7 @@ jobs:
       - name: Label sibling-merged PR
         if: steps.target.outputs.sibling == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
