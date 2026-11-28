@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/naming-guard.yml`
-# (blob b02578b0d4e61122c8a70cace45076fa0d18cc79) folded with the private source repo's own caller of it,
+# (blob eb0e256eb394bf763902dee101348d24162ec288) folded with the private source repo's own caller of it,
 # job `naming` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 916e70428b7ecbaf72722e1d914397f1832885a1 of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -145,8 +145,32 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: tools-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: tools-token-try2
+        if: steps.tools-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: tools-token
+        if: steps.tools-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -183,7 +207,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.tools-token.outputs.token }}
+          token: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
