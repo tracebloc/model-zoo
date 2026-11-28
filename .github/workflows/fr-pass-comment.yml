@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-pass-comment.yml`
-# (blob 0b0a0d7cf848bcee555103fcdd6aef43f8228a33) folded with the private source repo's own caller of it,
+# (blob 77c1c698331f8629972c29841472a4215b59bdfa) folded with the private source repo's own caller of it,
 # `.github/workflows/fr-pass-comment-caller.yml` (blob c362337773bea41e5bc51afa86354efb42be49f5), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -55,6 +55,10 @@ name: FR pass comment handler
 #   FR on staging  →  Ready for prod
 # (D6: the dev-side review is gone — "On dev" is automatic — so /fr-pass only
 #  applies at staging, the single functional-review gate.)
+#
+# A SECOND JOB, `bugfix-kick`, rides the same event: a person's comment on a bug
+#   parked under `needs-human` asks the bug-fix sweep for a pass ((internal ref) D135.2).
+#   It shares nothing with `advance`; the rules below are `advance`'s.
 #
 # NEVER NO-OP IN SILENCE ((internal ref)): every terminating path leaves a signal
 #   on the thread -- 👍 when the card moved, 👎 plus a one-paragraph comment when
@@ -115,8 +119,11 @@ jobs:
       # Authenticates as the tracebloc-release-train App ((internal ref)), ORG-scoped
       # by `owner:` (a repo-scoped token cannot reach an org ProjectV2), with no
       # fallback to a PAT (it would let a broken App path look like a working migration).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
-        id: app-token
+        id: app-token-try1
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -147,12 +154,59 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
           permission-organization-projects: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+          permission-pull-requests: write
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+          permission-pull-requests: write
+          permission-organization-projects: write
 
       # THE SHARED GraphQL GUARD, `scripts/lib/graphql-read.sh`, is sourced by the
       # step below after this checkout -- the three steps every reusable makes
       # ((internal ref) D4; (internal ref), (internal ref)).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -186,7 +240,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.org-config-token.outputs.token }}
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
@@ -194,7 +248,7 @@ jobs:
       - name: Decide the outcome and advance the card
         id: assess
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           ORG: ${{ 'tracebloc' }}
           PROJECT_NUMBER: ${{ 2 }}
           ALLOW_SELF_SIGNOFF: ${{ true }}
@@ -852,7 +906,7 @@ jobs:
         # could publish anything, THAT is the case most in need of reporting.
         if: always()
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
@@ -972,3 +1026,77 @@ jobs:
           fi
 
           echo "/fr-pass → $OUTCOME (reacted $REACTION)"
+
+  # AN ANSWERED HAND-BACK ASKS THE BUG-FIX SWEEP FOR A PASS ((internal ref) D135.2): this only
+  # dispatches, the sweep decides, and its 2-hour cron is the backstop if this fails.
+  # Members and collaborators only: each pass is costly, so no stranger starts one.
+  bugfix-kick:
+    name: advance / bugfix-kick
+    if: >-
+      github.event.issue.pull_request == null
+      && github.event.comment.user.type != 'Bot'
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      && contains(github.event.issue.labels.*.name, 'work-type:bug')
+      && contains(github.event.issue.labels.*.name, 'needs-human')
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 5
+    steps:
+      - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass)
+        id: sweep-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-actions: write
+      - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass), retry 1
+        id: sweep-token-try2
+        if: steps.sweep-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-actions: write
+      - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass), retry 2
+        id: sweep-token
+        if: steps.sweep-token-try2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-actions: write
+
+      - name: Ask the bug-fix sweep for a pass now
+        env:
+          SWEEP_TOKEN: ${{ steps.sweep-token-try1.outputs.token || steps.sweep-token-try2.outputs.token || steps.sweep-token.outputs.token }}
+          SWEEP_REPO: tracebloc/org-config
+          SWEEP_WORKFLOW: bugfix-sweep.yml
+        run: |
+          # selftest:sweep-kick-start
+          kick_sweep() {   # $1=token  $2=repo  $3=workflow file
+            if [ -z "${1:-}" ]; then
+              echo "::warning::no actions token for ${2} - the bug-fix sweep's next scheduled pass picks this bug up"
+              return 0
+            fi
+            if ! _ref=$(GH_TOKEN="$1" gh api "repos/$2" --jq .default_branch 2>&1) || [ -z "$_ref" ]; then
+              _ref=${_ref//$'\n'/ }
+              echo "::warning::could not read ${2}'s default branch (${_ref:-an empty answer}) - nothing dispatched; the bug-fix sweep's next scheduled pass picks this bug up"
+              return 0
+            fi
+            if _out=$(GH_TOKEN="$1" gh api -X POST "repos/$2/actions/workflows/$3/dispatches" -f ref="$_ref" 2>&1); then
+              echo "asked ${2}'s ${3} for a pass on ${_ref}"
+            else
+              echo "::warning::could not dispatch ${3} on ${2} (${_out//$'\n'/ }) - the bug-fix sweep's next scheduled pass picks this bug up"
+            fi
+            return 0
+          }
+          # selftest:sweep-kick-end
+          kick_sweep "${SWEEP_TOKEN:-}" "$SWEEP_REPO" "$SWEEP_WORKFLOW"

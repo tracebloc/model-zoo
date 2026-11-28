@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/customer-priority-bump.yml`
-# (blob c53767d7b89e203920059044c1b072db5e7f14c5) folded with the private source repo's own caller of it,
+# (blob 423b935f0dbd9324768bf75ec20b84338e1ec5e4) folded with the private source repo's own caller of it,
 # `.github/workflows/customer-priority-bump-caller.yml` (blob a686ae9014a039416b30fe837cdb67d8c5c90cc3), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -103,8 +103,11 @@ jobs:
       # Authenticates as the tracebloc-release-train App ((internal ref)), ORG-scoped
       # by `owner:` so the same mint works for every caller, with no fallback to a
       # PAT (it would let a broken App path look like a working migration).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
-        id: app-token
+        id: app-token-try1
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -118,10 +121,29 @@ jobs:
           # READ ((internal ref)) and not for a WRITE that fires from every repo. An
           # under-scoped token fails at the call, not at the mint.
           permission-issues: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+      - name: Mint an installation token, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
 
       - name: Label the customer issue as priority
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           REPO_FULL: ${{ github.repository }}
         run: |
@@ -166,8 +188,32 @@ jobs:
       # `issues: read` plus `organization-projects: write` is the whole requirement
       # (the `bump` mint above is scoped the same way). `repositories:` is NOT narrowed: the org ProjectV2 write needs `owner:`'s
       # org grant, and narrowing is measured for a READ only ((internal ref)).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
+        id: app-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 2
         id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -179,8 +225,32 @@ jobs:
       # THE SHARED GraphQL GUARD, `scripts/lib/graphql-read.sh`, is sourced by the
       # step below after this checkout -- the three steps every reusable makes
       # ((internal ref) D4; (internal ref), (internal ref)).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -214,14 +284,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.org-config-token.outputs.token }}
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
 
       - name: Promote the card to Ready, from Backlog (or from past Code review on a reopen)
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           ORG: ${{ 'tracebloc' }}
           PROJECT_NUMBER: ${{ 2 }}
           BUG_LABEL: ${{ 'work-type:bug' }}
@@ -764,8 +834,32 @@ jobs:
       # dispatch is a ::warning:: on a green run; the card has moved and the cron is
       # the backstop. Its own mint, one repo and `actions: write` only, as
       # dispatch-sweep.yml's.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass)
+        id: sweep-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-actions: write
+      - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass), retry 1
+        id: sweep-token-try2
+        if: steps.sweep-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-actions: write
+      - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass), retry 2
         id: sweep-token
+        if: steps.sweep-token-try2.outcome == 'failure'
         continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -777,7 +871,7 @@ jobs:
 
       - name: Ask the bug-fix sweep for a pass now
         env:
-          SWEEP_TOKEN: ${{ steps.sweep-token.outputs.token }}
+          SWEEP_TOKEN: ${{ steps.sweep-token-try1.outputs.token || steps.sweep-token-try2.outputs.token || steps.sweep-token.outputs.token }}
           SWEEP_REPO: tracebloc/org-config
           SWEEP_WORKFLOW: bugfix-sweep.yml
         run: |

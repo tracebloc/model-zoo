@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/advance-deploy-env.yml`
-# (blob 534523b38752201eff6537f11d0d9fcb67179d3c) folded with the private source repo's own caller of it,
+# (blob 7cdb087bfab0c46fb9f67549069bcb094c97599c) folded with the private source repo's own caller of it,
 # `.github/workflows/advance-deploy-env-caller.yml` (blob 5de24d409e5bbf2bccbb720912cd551cbe33b040), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -113,8 +113,32 @@ jobs:
 
       # The mapping is read from this repo's tools checkout, not from a copy in
       # this file: one definition of branch -> Status ((internal ref)).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -148,7 +172,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.org-config-token.outputs.token }}
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
@@ -199,9 +223,12 @@ jobs:
       # called workflow can only DOWNGRADE that token -- so the fix is this token,
       # not a `permissions:` block. Gated on a tracked branch: an untracked push
       # mints nothing.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
-        id: app-token
+        id: app-token-try1
         if: steps.env.outputs.env != ''
+        continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -229,6 +256,29 @@ jobs:
           permission-contents: read
           permission-pull-requests: read
           permission-organization-projects: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-organization-projects: write
 
       - name: Extract PR numbers from new commits
         id: prs
@@ -239,7 +289,7 @@ jobs:
           # The App token minted ABOVE, not `github.token`: `/commits/{sha}/pulls`
           # needs `pull-requests: read` + `contents: read`, and the restricted
           # workflow token lacks the former on a private repo ((internal ref)).
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           # A staging push also re-walks main..staging, so a card a cancelled or
           # short-attributed earlier run left behind is advanced (monotonic, capped).
           WALK_BASE_REF: ${{ github.ref_name == 'staging' && 'origin/main' || '' }}
@@ -254,7 +304,7 @@ jobs:
       - name: Update project fields for each PR
         if: steps.env.outputs.env != '' && steps.prs.outputs.prs != ''
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           ORG: ${{ 'tracebloc' }}
           PROJECT_NUMBER: ${{ 2 }}
           # THE CANONICAL STAGE and THE OPTION NAMES IT MAY BE WRITTEN AS, preferred

@@ -227,16 +227,21 @@ on:
     # ((internal ref), (internal ref)).
     branches-ignore: [develop, staging, main, 'gh-readonly-queue/**']
     workflows:
+      - Add to engineer kanban
       - CI
       - Code quality
       - Commit hygiene
       - Mutation coverage
       - Naming guard
+      - Route kanban Status on closure
+      - Set PR card Status on project
     types: [completed]
-  # NO `check_suite` ((internal ref) D27): every context this repo's default branch requires is
-  # posted by a workflow listed above, so no app's suite changes a required verdict
-  # (`owes_check_suite` in the private source repo's scripts/caller-drift.py). Where Cursor Bugbot
-  # finishes last, its fire waits for the private source repo's 10-minute dispatch sweep.
+  # `check_suite: completed` IS subscribed, for Cursor Bugbot: it finishes after the
+  # required checks on about half of all pushes, so its own suite completing is then
+  # the event that carries the green. The callee's job `if:` passes Cursor's suite
+  # only. It cannot loop: GitHub starts no workflow for a suite GitHub Actions created.
+  check_suite:
+    types: [completed]
   # An approved PR leaving the merge path: the requeue (`REQUEUE_EVENTS` in
   # scripts/desk-dispatch.py, which desk-dispatch-selftest holds this list to).
   pull_request:
