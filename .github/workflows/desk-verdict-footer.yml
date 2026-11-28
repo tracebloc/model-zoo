@@ -1,8 +1,8 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/desk-verdict-footer.yml`
-# (blob 41789ffde2b92ad23aa75743b7a718c27bb97033) folded with the private source repo's own caller of it,
-# `.github/workflows/desk-verdict-footer-caller.yml` (blob bcee1883d619384ab1440cca73b88bbf012e425f), for a PUBLIC repo: GitHub lets a
+# (blob 7447e588e85a31bd2142567a1b1ba6637961a882) folded with the private source repo's own caller of it,
+# `.github/workflows/desk-verdict-footer-caller.yml` (blob 83b146e5e6e5f4bc2320aad39bfc0d2974e3f140), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
@@ -43,7 +43,7 @@
 #
 # TOKEN SCOPE. The code below also names private repos other than the private source repo,
 # on purpose: as `repositories:` entries of the App token it mints
-# (`actions/create-github-app-token`) -- step `tools-token` of job `verdict-footer` (1 repo).
+# (`actions/create-github-app-token`) -- step `tools-token-try1` of job `verdict-footer` (1 repo); step `tools-token-try2` of job `verdict-footer` (1 repo); step `tools-token` of job `verdict-footer` (1 repo); step `docs-token-try1` of job `verdict-footer` (1 repo); step `docs-token-try2` of job `verdict-footer` (1 repo); step `docs-token` of job `verdict-footer` (1 repo).
 # A token reads only the repos it names, so the scope must spell them, and a
 # repo name is not a credential: without the App's key it opens nothing.
 # The steps named here are derived from the token steps, never written by hand.
@@ -133,6 +133,28 @@ name: Desk verdict footer
 # `pull-requests: read`; less reaches the script as a 403 on the reviews read, which is
 # CANNOT TELL by name.
 #
+# THE RELEASE-NOTE HALF ((internal ref) D3, (internal ref)). A repo that calls
+# release-note-check.yml folds that check into THIS job with `release-note: true`, so one
+# delivery bills one job where two callers' jobs ran, and the one context, `desk /
+# verdict-footer`, carries both verdicts. The input is off by default: a caller that omits it
+# runs exactly what it ran before, so this reaches every `@main` caller unchanged and a
+# caller's render turns it on (scripts/onboard_repo.py derives it from the repo's release-note
+# caller). The half runs AFTER the footer's judge, each step `!cancelled()`, so a red footer
+# still shows the note's verdict beside it, and either red reds the job: the step that
+# failed names the half. It skips on `merge_group` (the queue's commit carries no PR, as the
+# footer passes it by name) and nowhere else: a half skipped on a review would leave a newer
+# suite green over an older red of that half, and the job's only `if:` stays the promotion
+# guard, which is the release-note job's own guard too. The half reads the PR on the caller's
+# own token. Its label writes need `issues: write` and `pull-requests: write`, which the
+# caller does NOT grant (it stays read-only), so they go on a second App mint scoped to this
+# one repo, made ONLY when scripts/release-note-check.py --mint-probe says a write is due
+# (the dictionary mint is gated by the same probe). The budget it spends: a mint draws on the
+# App's JWT limits, and the writes (at most three calls: create the label, add it or take it
+# off) on the installation's REST budget, only on a run that flips the label, so most runs mint
+# nothing, where a mint on every run would spend the budget on all of them. Widening the
+# caller's own token instead would cost the installation nothing but would grant write to
+# every review event of every repo.
+#
 # `desk.py` COMES OVER GIT, NOT THE CONTENTS API ((internal ref)). The script names
 # where it lives (`--desk-source`, off dispatch-sweep.py's `DESK_PY_SOURCE`), and a sparse,
 # depth-1 checkout fetches that one directory on the App token. The contents read this
@@ -173,8 +195,32 @@ jobs:
       # one (the script) and (internal ref) (`desk.py`, the footer's writer). It makes no
       # API read at all. The PR's reviews are read on the caller's own `github.token`,
       # never on this token.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for the two private repos this job reads (the caller's own token cannot read them)
+        id: tools-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config,claude-skills
+          permission-contents: read
+      - name: Mint a read-only token for the two private repos this job reads (the caller's own token cannot read them), retry 1
+        id: tools-token-try2
+        if: steps.tools-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config,claude-skills
+          permission-contents: read
+      - name: Mint a read-only token for the two private repos this job reads (the caller's own token cannot read them), retry 2
         id: tools-token
+        if: steps.tools-token-try2.outcome == 'failure'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -214,7 +260,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.tools-token.outputs.token }}
+          token: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
@@ -226,7 +272,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
-          token: ${{ steps.tools-token.outputs.token }}
+          token: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
@@ -250,7 +296,7 @@ jobs:
         id: desk-source
         continue-on-error: true
         env:
-          DESK_PY_GIT_TOKEN: ${{ steps.tools-token.outputs.token }}
+          DESK_PY_GIT_TOKEN: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
         run: |
           out=$(python3 .org-config-tools/scripts/desk-verdict-footer.py --desk-source)
           echo "$out"
@@ -271,7 +317,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/${{ steps.desk-source.outputs.repo }}
-          token: ${{ steps.tools-token.outputs.token }}
+          token: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
           ref: ${{ steps.desk-source.outputs.sha }}
           path: .desk-py-source
           persist-credentials: false
@@ -286,7 +332,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/${{ steps.desk-source.outputs.repo }}
-          token: ${{ steps.tools-token.outputs.token }}
+          token: ${{ steps.tools-token-try1.outputs.token || steps.tools-token-try2.outputs.token || steps.tools-token.outputs.token }}
           ref: ${{ steps.desk-source.outputs.sha }}
           path: .desk-py-source
           persist-credentials: false
@@ -312,3 +358,113 @@ jobs:
         # No interpolation of any PR-controlled string into this shell: the script
         # reads the reviews from the API itself.
         run: python3 .org-config-tools/scripts/desk-verdict-footer.py
+
+      # ---- THE RELEASE-NOTE HALF (the header says why): scripts/release-note-check.py, run
+      # from the checker checkout above. Every step is `!cancelled()` so a red step above
+      # does not hide this half's verdict, and gated on the input and on a PR to judge.
+      # One probe, one read of the PR, answers both mints below. `continue-on-error`: a probe
+      # with no answer leaves `read` and `write` empty, which the mints read as not `no`.
+      - name: Decide which tokens the release note needs (the dictionary read, a label write)
+        id: note-probe
+        if: ${{ !cancelled() && false && github.event_name != 'merge_group' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .org-config-tools/scripts/release-note-check.py --mint-probe
+
+      # `!= 'no'`, as the release-note reusable's own mint reads its probe. Read-only on docs;
+      # a refused mint never fails the job (the words are reported, not refused, until armed).
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint a read-only token for docs (only when the dictionary is read; tolerates a refused mint)
+        id: docs-token-try1
+        if: ${{ !cancelled() && false && github.event_name != 'merge_group' && steps.note-probe.outputs.read != 'no' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: docs
+          permission-contents: read
+      - name: Mint a read-only token for docs (only when the dictionary is read; tolerates a refused mint), retry 1
+        id: docs-token-try2
+        if: ${{ !cancelled() && steps.docs-token-try1.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: docs
+          permission-contents: read
+      - name: Mint a read-only token for docs (only when the dictionary is read; tolerates a refused mint), retry 2
+        id: docs-token
+        if: ${{ !cancelled() && steps.docs-token-try2.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: docs
+          permission-contents: read
+
+      # THE LABEL WRITE'S TOKEN: this repo only, `issues` and `pull-requests` write and nothing
+      # else, minted only for a run that writes. The last attempt is not `continue-on-error`: a write
+      # that was due and cannot be made must not read as a pass, and the check step fails closed on it too.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due)
+        id: label-token-try1
+        if: ${{ !cancelled() && false && github.event_name != 'merge_group' && steps.note-probe.outputs.write != 'no' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due), retry 1
+        id: label-token-try2
+        if: ${{ !cancelled() && steps.label-token-try1.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due), retry 2
+        id: label-token
+        if: ${{ !cancelled() && steps.label-token-try2.outcome == 'failure' }}
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Release note check
+        if: ${{ !cancelled() && false && github.event_name != 'merge_group' }}
+        env:
+          # The PR and its labels are read on the caller's own token; only the writes use the mint.
+          GH_TOKEN: ${{ github.token }}
+          LABEL_WRITE_TOKEN: ${{ steps.label-token-try1.outputs.token || steps.label-token-try2.outputs.token || steps.label-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Read-only on docs, empty when the mint was skipped or refused; the outcome names
+          # which in the script's "words NOT CHECKED" line.
+          TERMINOLOGY_TOKEN: ${{ steps.docs-token-try1.outputs.token || steps.docs-token-try2.outputs.token || steps.docs-token.outputs.token }}
+          TERMINOLOGY_MINT: ${{ (steps.docs-token-try1.outcome != 'failure' && steps.docs-token-try1.outcome || steps.docs-token-try2.outcome != 'failure' && steps.docs-token-try2.outcome || steps.docs-token.outcome) }}
+        # No interpolation of any PR-controlled string into this shell: the script reads the
+        # title and body from the API itself.
+        run: python3 .org-config-tools/scripts/release-note-check.py
