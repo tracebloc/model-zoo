@@ -15,7 +15,7 @@ A digest, one line per rule, of the binding org-standards.md. Read its section b
 - On the train, branch off and target `develop`, never `staging` or `main`.
 - A (internal ref) release PR targets `main`, as a hotfix does ((internal ref) D126).
 - Off it, `repo-inventory.yml` says the model; never create a missing `develop`.
-- `git fetch`, branch from the tip of `develop`, one author, no stacking; a day-old branch merges `develop` before review.
+- `git fetch`, branch from the tip of `develop`, one author, no stacking; merge `develop` in only for a conflict or overlap.
 - One self-contained change per PR, split at 1000+ lines; refactors apart from behaviour.
 - A contract change opens its consumers' updates; all merge back to back, every `develop` green.
 - Clean up your branches (`git reap`): those whose PR you opened (`scripts/branch_owner.py`).
@@ -24,7 +24,7 @@ A digest, one line per rule, of the binding org-standards.md. Read its section b
 - Assign yourself; `tracebloc-review` is the only required reviewer; add a human only by name.
 - Bodies carry `Release note:`, `Surface:` (customer voice, or `none` by decision) and the Billing box.
 - A PR ships alone: additive, dark behind a default-off flag, or a draft until its need is in Prod.
-- `Merge after: tracebloc/<repo>#<n>` orders merges into `develop`, never a release, so it takes no ` on staging`; a PR that needs another PR in Prod is a draft, and it is one before review.
+- `Merge after: tracebloc/<repo>#<n>` orders merges into `develop`, never a release, so it takes no ` on staging`, and holds only where `merge-after` is required; a PR that needs another PR in Prod is a draft, and it is one before review.
 - A human named as reviewer answers within one business day.
 - A `claude-*` label is a session at work: never push to, re-request review on or merge its PR.
 
