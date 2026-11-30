@@ -1,0 +1,52 @@
+name: Merge after
+
+# THIN CALLER of the merge-after check (tracebloc/backend#8055). A pull request that must wait
+# for another one carries `Merge after: tracebloc/<repo>#<n>` (optionally ` on staging`) in
+# its body, and the commit status `merge-after` stays pending until that pull request is
+# merged (and on `staging`). The reusable's header holds the reasoning and the arming order;
+# this file is the wiring. scripts/onboard_repo.py renders every repo's caller from this
+# template (by its `uses:`), so what it says it says everywhere.
+#
+# THIS IS ADVICE UNTIL STEP 4 (the reusable's header): `merge-after` is NOT a required
+# context until this caller has posted green here, and adding it to `develop` protection is
+# a person's write, never a session's.
+#
+# THE TRIGGERS ARE THE REUSABLE'S LIST, and each is load-bearing:
+#   pull_request opened / edited / reopened / synchronize / ready_for_review -- a new head
+#     needs its own status, and the line lives in the body, which an edit changes.
+#   schedule -- the pull request a line names lands in another repository, which sends this
+#     one no event; every quarter hour the sweep re-judges every open pull request here.
+#   workflow_dispatch -- the same sweep, by hand.
+# NO `merge_group` here: pipeline conformance refuses it on a branch with no merge queue. A
+# repo whose `develop` has one adds `merge_group:` to its own caller before the context is
+# required there (step 3).
+#
+# NO `paths:` OR `branches:` FILTER: a filtered required check never reports on the pull
+# request it skips. NO CONCURRENCY BLOCK with `cancel-in-progress: true`
+# (scripts/reusable-no-cancel.py).
+#
+# NO `secrets: inherit` -- RFC-BACKEND-1405 Q5. `app-id`/`app-private-key` are passed explicitly.
+#
+# `repo-inventory.yml` IS NOT TOUCHED BY A CALLER PR: caller first, row after. That row is
+# caller PRESENCE; it makes no context required.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  schedule:
+    - cron: '7,22,37,52 * * * *'  # every quarter hour, off the hour
+  workflow_dispatch:
+
+# A called workflow cannot hold more than its caller: the reads of this repository's pull
+# requests and their head commits, and the status write.
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  merge-after:
+    uses: tracebloc/org-config/.github/workflows/merge-after.yml@main
+    secrets:
+      app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+      app-private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
