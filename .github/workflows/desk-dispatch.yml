@@ -231,6 +231,7 @@ on:
       - CI
       - Code quality
       - Commit hygiene
+      - Merge after
       - Mutation coverage
       - Naming guard
       - Route kanban Status on closure

@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-gate.yml`
-# (blob 395894203fc95eb1c15b0af16572e279275b01dd) folded with the private source repo's own caller of it,
+# (blob df951db4ae48a25ccba3c5f3a8867fa064ce36cf) folded with the private source repo's own caller of it,
 # `.github/workflows/fr-gate-caller.yml` (blob 798ba860c7bf40822ecda5ef2b803635efa1f4f7), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -66,7 +66,8 @@ name: FR gate
 #
 # A (internal ref) release PR (a `release/` head on (internal ref) itself, into
 # `main`) never enters FR on staging: its `release:approved` is its review, so
-# the gate passes it on that label instead of walking ((internal ref) D126, D127).
+# the gate passes it on that label instead of walking ((internal ref) D126, D127),
+# and only as a promotion of the commit staging serves (D152).
 
 on:
   pull_request:
@@ -219,8 +220,12 @@ jobs:
       # (internal ref)'s `.github/release-approvers` names at the merge base, to this very head. Read as
       # the release lane reads it ((internal ref) hotfix-design-rules.mjs `labelOnHead`): (internal ref)'s
       # own `releaseApproval` and `readApproval`, from the MERGE BASE's scripts/, so a release PR cannot
-      # rewrite its judge, and a push after the label voids it. No label, a stale one or a non-approver's
-      # is a refusal (exit 1); anything unreadable is "cannot tell" (exit 3), as for the walk.
+      # rewrite its judge, and a push after the label voids it.
+      # AND ONLY AS A PROMOTION OF WHAT STAGING SERVES (D152): the head is one commit whose one parent is
+      # the commit its `Staging-served:` trailer names (`recordedStaging`), main's tip is in that commit,
+      # and staging still serves it (`fetchStagingServed`, `stillServed`, read on every run). Any other
+      # shape, or a no, is a refusal (exit 1); anything unreadable is "cannot tell" (exit 3).
+      # TODO(the private source repo): the label counts only once the view's copy is saved (D154).
       # The judge below is run by `node`; the slim image's node is not guaranteed, so the caller's
       # `.nvmrc` names the version, as in mutation-nightly.yml. No `.nvmrc` leaves the image's node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -249,6 +254,7 @@ jobs:
           git archive "$base" scripts | tar -x -C "$code" || cannot_tell "scripts/ cannot be read at the merge base $base"
           judge=$(mktemp -d)/judge.mjs || cannot_tell "no temporary directory"
           cat > "$judge" <<'JS'
+          import { execFileSync } from 'node:child_process'
           import { join } from 'node:path'
           import { pathToFileURL } from 'node:url'
           const [code, root, base, head, repo, pr, headRef] = process.argv.slice(2)
@@ -262,6 +268,8 @@ jobs:
           const approval = await load('label-approval.mjs')
           for (const [mod, file, name, type] of [[gate, 'release-gate.mjs', 'releaseApproval', 'function'],
             [gate, 'release-gate.mjs', 'onlyWaits', 'function'], [gate, 'release-gate.mjs', 'RELEASE_LABEL', 'string'],
+            [gate, 'release-gate.mjs', 'recordedStaging', 'function'], [gate, 'release-gate.mjs', 'fetchStagingServed', 'function'],
+            [gate, 'release-gate.mjs', 'stillServed', 'function'],
             [approval, 'label-approval.mjs', 'readApproval', 'function']]) {
             if (typeof mod[name] !== type) say('unknown', `frontend-app's scripts/${file} exports no \`${name}\` at the merge base`)
           }
@@ -278,7 +286,36 @@ jobs:
           if (verdict.labelled !== head) {
             say('refuse', `\`${label}\` was applied to ${verdict.labelled ?? 'a head that cannot be read'}, and the head is now ${head}: a push after the label voids it`)
           }
-          say('pass', `a frontend-app release PR, released by ${verdict.by} (\`${label}\` applied to this head)`)
+          let parents, message
+          try {
+            parents = execFileSync('git', ['rev-list', '--parents', '-n', '1', head], { cwd: root, encoding: 'utf8' }).trim().split(/\s+/).slice(1)
+            message = execFileSync('git', ['log', '-1', '--format=%B', head], { cwd: root, encoding: 'utf8' })
+          } catch (err) { say('unknown', `the head ${head} cannot be read from git (${err.message})`) }
+          let staging
+          try { staging = gate.recordedStaging([message]) } catch (err) {
+            say('refuse', `the head ${head} is not a release cut at staging's served commit: ${err.message}`)
+          }
+          if (parents.length !== 1 || parents[0] !== staging) {
+            say('refuse', `the head ${head} sits on ${parents.join(' and ') || 'no commit'}, not on ${staging}, the commit staging served: a release is one commit on staging's served commit`)
+          }
+          let inServed
+          try {
+            execFileSync('git', ['merge-base', '--is-ancestor', 'origin/main', staging], { cwd: root, stdio: 'ignore' })
+            inServed = true
+          } catch (err) {
+            if (err.status !== 1) say('unknown', `whether main's tip is in ${staging} cannot be read from git (${err.message})`)
+            inServed = false
+          }
+          if (!inServed) say('refuse', `main has commits ${staging}, the commit staging served, lacks, so the merge would ship a tree nobody walked`)
+          let now
+          try { now = gate.stillServed({ served: await gate.fetchStagingServed(), staging }) } catch (err) {
+            say('unknown', `whether staging still serves ${staging} cannot be read (${err.message})`)
+          }
+          if (now === null || typeof now !== 'object' || typeof now.serves !== 'boolean') {
+            say('unknown', `\`stillServed\` answered in a shape this gate does not read`)
+          }
+          if (now.serves !== true) say(gate.onlyWaits({ approved: false, reason: String(now.reason) }) ? 'refuse' : 'unknown', now.reason)
+          say('pass', `a frontend-app release PR of ${staging}, which staging serves, released by ${verdict.by} (\`${label}\` applied to this head)`)
           JS
           verdict=$(node "$judge" "$code" "$PWD" "$base" "$HEAD_SHA" "$REPO_FULL" "$PR_NUMBER" "$HEAD_REF") || verdict=""
           case "$verdict" in
@@ -286,7 +323,7 @@ jobs:
               echo "release=pass" >> "$GITHUB_OUTPUT"
               echo "FR gate: ${verdict#*$'\t'}. Its label is its functional review, so no walk runs." ;;
             refuse$'\t'*)
-              echo "::error title=FR gate release::${verdict#*$'\t'}. A release PR passes only on release:approved applied by an approver to its current head; a push after the label needs Release pressed again."
+              echo "::error title=FR gate release::${verdict#*$'\t'}. A release PR passes only as one commit on the commit staging serves, with release:approved applied by an approver to its current head; a push after the label, or a staging cut since the press, needs Release pressed again."
               exit 1 ;;
             unknown$'\t'*) cannot_tell "${verdict#*$'\t'}" ;;
             *) cannot_tell "the release judge printed no verdict" ;;
