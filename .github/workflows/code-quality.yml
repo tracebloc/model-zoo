@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/code-quality.yml`
-# (blob 7fefd63540397c29731b96223826e17038d2d583) folded with the private source repo's own caller of it,
+# (blob cee2e7207c3d0d797354b7bffd213581c75955f0) folded with the private source repo's own caller of it,
 # job `quality` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 784eceb2bec4993728e09adfc56d990878075adf of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -52,12 +52,10 @@
 #
 # LEFT OUT by design: step `wait-org-config-token` of job `format-early-close`. It waits through a private
 # composite action a public repo cannot call; a public copy runs without the wait.
-# LEFT OUT by design: step `wait-org-config-token` of job `house-rules`. It waits through a private
+# LEFT OUT by design: step `wait-org-config-token` of job `required-checks`. It waits through a private
 # composite action a public repo cannot call; a public copy runs without the wait.
-# LEFT OUT by design: step `runner-linux` of job `house-rules`. It checks a rule that applies
+# LEFT OUT by design: step `runner-linux` of job `required-checks`. It checks a rule that applies
 # to private repos only, so a public repo has nothing for it to check.
-# LEFT OUT by design: step `wait-org-config-token` of job `runtime-pins`. It waits through a private
-# composite action a public repo cannot call; a public copy runs without the wait.
 
 name: Code quality
 
@@ -71,22 +69,25 @@ name: Code quality
 #   a lint or grep rule and 14 % were rules the team had already agreed on. This
 #   workflow moves that share left, where it costs seconds, not a review round.
 #
-# JOBS — each is a SEPARATE job on purpose, with one measured exception
-#   ruff         Python lint (opt in with `python: true`)
-#   shellcheck   shell lint (opt in with `shell: true`)
+# JOBS — every context keeps a job of its own name; the scans share two jobs
 #   gitleaks     credential scanning (on by default)
 #   house-rules  the org's own grep-level rules (on by default)
 #   action-pins  every `uses:` pinned to a commit SHA (on by default)
-#   runtime-pins every setup-python / setup-node step reads a version file (check 8b
-#                of the pipeline contract, (internal ref); armed by the inventory floor)
 #   format + pipefail early-close
-#                black --check or ruff format --check (opt in with `format: true`, tool
-#                picked by `formatter`) and the pipefail
-#                SIGPIPE gate (on by default, whole-tree) in ONE job, because
-#                both are required contexts on no branch ((internal ref) D6 lever 2,
-#                OQ9); that job's own header says how the halves stay independent.
-#   Separate jobs run independently, so a ruff failure never hides what
-#   shellcheck found; steps inside one job would short-circuit.
+#                ONE job for the checks no branch requires ((internal ref) D6 lever 2,
+#                OQ9; Lean CI L3, (internal ref)): the pipefail SIGPIPE
+#                gate (on by default, whole-tree), the runtime-pin gate (check 8b
+#                of the pipeline contract, (internal ref); armed by the inventory
+#                floor), ruff (opt in with `python: true`), shellcheck (opt in with
+#                `shell: true`) and black --check or ruff format --check (opt in
+#                with `format: true`, tool picked by `formatter`). Each half runs
+#                under `!cancelled()`, so a ruff failure never hides what
+#                shellcheck found; that job's own header says how.
+#   gitleaks + house-rules + action-pins
+#                the three required contexts, scanned in ONE job (`required-checks`)
+#                whose halves stay independent the same way. Each context is still
+#                a job of its own name, red only when its half did not pass and
+#                skipped (green, unbilled) when it did ((internal ref) D84 S1, L3).
 #
 # BLOCKING BEHAVIOUR — read this before adopting
 #   `soft-fail` defaults to TRUE: findings are annotated and summarised, and the
@@ -133,8 +134,8 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
 
-# THE DIFF BASE, DECLARED ONCE ((internal ref)). Five jobs scan "the files this
-# change touches"; each used to carry its own `BASE_SHA`, and on a MERGE_GROUP
+# THE DIFF BASE, DECLARED ONCE ((internal ref)). Five scanners read "the files this
+# change touches" (ruff, shellcheck, format, gitleaks, house-rules); each used to carry its own `BASE_SHA`, and on a MERGE_GROUP
 # event -- no pull request in the payload -- all five read EMPTY and scanned
 # whole-tree, so one finding anywhere in the tree blocked every entry in that
 # repo's queue. ONE DECLARATION at workflow level, inherited by every step;
@@ -158,15 +159,48 @@ permissions:
   contents: read
 
 jobs:
-  # ---------------------------------------------------------------- Python ----
+  # ---------------------------------------- format + pipefail early-close ---
+  # `producer | head -n N` under `set -e` AND `set -o pipefail` aborts its own
+  # caller once the producer outgrows the pipe buffer: the reader closes, the
+  # producer takes SIGPIPE, the pipeline returns 141, errexit kills the script
+  # ((internal ref), (internal ref); armed fleet-wide under (internal ref)).
+  # WHOLE-TREE, NEVER DIFF-SCOPED, for CORRECTNESS: whether a line is hazardous
+  # depends on whether its FILE runs under both options, and a library inherits
+  # them from whatever sources it. NOT A LINE-GRAMMAR CHECK: shell options are
+  # positional, so this is `scripts/pipefail-early-close.sh` with its own
+  # selftest and mutation harness, not a house-rules grep; its header holds the
+  # rest. The opt-out is `# pipefail-guard: allow` on the line, stating WHY.
+  #
+  # AND, IN THE SAME JOB, the runtime-pin gate (armed by the inventory floor), ruff
+  # (`python: true`), shellcheck (`shell: true`) and the format check (`format: true`;
+  # black or ruff format per `formatter`), the last three diff-scoped so adopting one
+  # demands no repo-wide cleanup. ONE JOB FOR THE CONTEXTS NO BRANCH REQUIRES
+  # ((internal ref) D6 lever 2, OQ9; runtime-pins, ruff and shellcheck since Lean CI L3,
+  # (internal ref)): a job bills a rounded-up minute, and these were
+  # required status contexts nowhere (repo-inventory.yml) -- so they share a runner,
+  # each half gated on its own input through the `gates` step, every later half
+  # running after an earlier one has failed (`!cancelled()`) so none hides another's
+  # finding. THE THREE NAMES A BRANCH REQUIRES (`quality / gitleaks`, `house-rules`,
+  # `action-pins`) ARE NOT TOUCHED: renaming one hangs every PR on a branch that
+  # requires it at "Expected -- waiting for status" ((internal ref) D84 S1); one retires
+  # only by D84 S2.
+  #
+  # WHY THE HALVES ARE GATED ON A STEP OUTPUT AND NOT ON `inputs.*`: the
+  # self-contained render for public repos resolves every `inputs.<x>` to a
+  # literal and REFUSES a step whose condition then reads constant false (it
+  # omits jobs, never steps). `format` is false there, so `steps.gates.outputs.format
+  # == 'true'` is decided at run time and renders as written; the job-level `||`
+  # folds to constant true in the render, which keeps the copy lintable.
   format-early-close:
     name: quality / format + pipefail early-close
-    # `ubuntu-slim`: both halves ran there before the merge (format lifted
-    # 2026-09-17 with setup-python + pip measured on slim; early-close always
-    # ran there). 10 minutes covers black over a whole tree (n=8 measured
-    # 4-13 s) plus the awk pass, well under slim's 15-minute cap.
+    # `ubuntu-slim`: every half ran there before its merge (format lifted
+    # 2026-09-17 with setup-python + pip measured on slim; early-close and
+    # runtime-pins always ran there; ruff and shellcheck ran there in their own jobs).
+    # A PR's run is seconds a half (black n=8 measured 4-13 s, ruff fleet median 10 s).
+    # 14, over the 10-minute slim line and under the 15-minute cap, is the shellcheck
+    # half's all-files dispatch over a whole repo; scripts/runner-tier.py holds the reason.
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,23 +215,30 @@ jobs:
           FORMAT: ${{ false }}
           EARLY_CLOSE: ${{ true }}
           YAML_RUN_BLOCKS: ${{ true }}
+          RUNTIME_PINS: ${{ true }}
+          PYTHON_LINT: ${{ false }}
+          SHELL_LINT: ${{ false }}
         run: |
           set -euo pipefail
           {
             echo "format=${FORMAT}"
             echo "early_close=${EARLY_CLOSE}"
             echo "yaml_run_blocks=${YAML_RUN_BLOCKS}"
+            echo "runtime_pins=${RUNTIME_PINS}"
+            echo "python=${PYTHON_LINT}"
+            echo "shell=${SHELL_LINT}"
           } >> "$GITHUB_OUTPUT"
-          echo "format=${FORMAT} early-close=${EARLY_CLOSE} yaml-run-blocks=${YAML_RUN_BLOCKS}"
+          echo "format=${FORMAT} early-close=${EARLY_CLOSE} yaml-run-blocks=${YAML_RUN_BLOCKS} runtime-pins=${RUNTIME_PINS} python=${PYTHON_LINT} shell=${SHELL_LINT}"
 
       # ---- the pipefail early-close half (on by default) ----
-      # The tools checkout serves both halves: the early-close checker and the
-      # `.python-version` both set Python up from, so it runs when either is armed.
+      # The tools checkout serves all three halves: the early-close checker, the
+      # runtime-pin checker and the inventory it reads, and the `.python-version`
+      # every half sets Python up from, so it runs when any half is armed.
       # Three attempts, each run only after the one before failed: the action
       # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: org-config-token-try1
-        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' }}
+        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' || steps.gates.outputs.runtime_pins == 'true' || steps.gates.outputs.python == 'true' || steps.gates.outputs.shell == 'true' }}
         continue-on-error: true
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -235,7 +276,7 @@ jobs:
       # actionlint's `job` schema (1.7.12) does not know `workflow_sha`.
       - name: Resolve the tools ref, refusing an empty one
         id: tools-ref
-        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' }}
+        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' || steps.gates.outputs.runtime_pins == 'true' || steps.gates.outputs.python == 'true' || steps.gates.outputs.shell == 'true' }}
         env:
           TOOLS_REF: ${{ 'main' }}
           JOB_CONTEXT: ${{ toJSON(job) }}
@@ -252,7 +293,7 @@ jobs:
           echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
           echo "tools ref: $TOOLS_REF"
       - name: Check out the shared checker
-        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' }}
+        if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' || steps.gates.outputs.runtime_pins == 'true' || steps.gates.outputs.python == 'true' || steps.gates.outputs.shell == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tracebloc/org-config
@@ -387,6 +428,105 @@ jobs:
           done
           exit "$OVERALL"
 
+      # ---- the runtime-pins half (armed by the inventory's `caller_inputs` floor) ----
+      # RULE 8B IN THE REPO'S OWN CI ((internal ref)). The fleet audit
+      # (caller-drift.yml's `pipeline` job) judges every repo's workflows once a day and
+      # gates nothing; this half judges THIS repo's on every pull request, so a literal
+      # `python-version:` or `node-version:` is refused where it is written. One judge for
+      # both: scripts/runtime-pin-check.py loads pipeline.py's `runtime_findings` and
+      # `read_declarations`. WHOLE-TREE (the workflows directory is small, and a literal
+      # left in an untouched file is still the drift). A finding the inventory's
+      # `pipeline_declared` names for this repo, or for `*`, is a warning until the repo
+      # is moved and its entry deleted; anything the checker cannot read is exit 2, a red
+      # whatever `soft-fail` says. The `caller_inputs` floor arms it and onboard_repo.py
+      # re-renders each caller and copy.
+      #
+      # A HALF OF THIS JOB, NOT A JOB OF ITS OWN (Lean CI L3, (internal ref)):
+      # `quality / runtime-pins` was a required context on no branch, and its own job
+      # billed a rounded-up minute or two for a check that runs in seconds once the
+      # tools checkout and Python are up -- which this job already has. It runs
+      # BEFORE the format half, which drops the tools checkout, and after the
+      # early-close half under `!cancelled()`, so a finding of either is still reported.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        if: ${{ !cancelled() && steps.gates.outputs.runtime_pins == 'true' }}
+        with:
+          python-version-file: .org-config-tools/.python-version
+
+      # Retried, as the YAML run-block phase's install is: a PyPI hiccup on a gate is
+      # re-run unread. Without PyYAML the checker exits 2 (cannot tell), never clean.
+      - name: Install PyYAML for the checker and the inventory loader
+        if: ${{ !cancelled() && steps.gates.outputs.runtime_pins == 'true' }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if python -m pip install --quiet --disable-pip-version-check \
+                 'pyyaml==6.0.2'; then
+              exit 0
+            fi
+            echo "::warning::pip install pyyaml failed (attempt ${attempt}/3)"
+            if [ "$attempt" -lt 3 ]; then
+              sleep $(( attempt * 5 ))
+            fi
+          done
+          echo "::error::could not install PyYAML after 3 attempts -- the runtime-pin check cannot run."
+          exit 1
+
+      - name: Every setup step reads its runtime version from a version file
+        if: ${{ !cancelled() && steps.gates.outputs.runtime_pins == 'true' }}
+        env:
+          SOFT_FAIL: ${{ false }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          set -- --repo "$REPO" --inventory .org-config-tools/repo-inventory.yml
+          if [ "$SOFT_FAIL" = "true" ]; then
+            set -- "$@" --soft-fail
+          fi
+          python .org-config-tools/scripts/runtime-pin-check.py "$@" .github/workflows
+
+      # ---- the ruff and shellcheck halves (opt in with `python: true`, `shell: true`) ----
+      # Their own jobs until Lean CI L3 ((internal ref)): neither context is
+      # required on any branch, and each billed a rounded-up minute for a scan of
+      # seconds. Python is set up here, before the tools checkout is dropped; the scans
+      # run after the drop, so a whole-tree `ruff check` never walks the private source repo's files.
+      - name: Resolve the ruff file set
+        id: ruff-files
+        if: ${{ !cancelled() && steps.gates.outputs.python == 'true' }}
+        env:
+          ALL_FILES: ${{ false }}
+          PATHS: ${{ '.' }}
+        run: |
+          set -euo pipefail
+          if [ "$ALL_FILES" = "true" ] || [ -z "${BASE_SHA:-}" ]; then
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+            echo "Scanning: $PATHS"
+            exit 0
+          fi
+          # Three-dot: what this branch changed, not what the base moved on to.
+          # If the diff itself fails (shallow clone, BASE_SHA not fetched), fall
+          # back to scanning everything — never silently lint nothing. shellcheck
+          # and house-rules already do this; ruff must not be the one gate that
+          # no-ops on a bad diff.
+          if ! git diff --name-only --diff-filter=ACMR "$BASE_SHA...HEAD" > /tmp/py-diff.txt 2>/dev/null; then
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+            echo "::warning::git diff against $BASE_SHA failed — scanning all files instead of skipping."
+            echo "Scanning: $PATHS"
+            exit 0
+          fi
+          grep -E '\.pyi?$' /tmp/py-diff.txt > /tmp/py-files.txt || true
+          COUNT=$(wc -l < /tmp/py-files.txt | tr -d ' ')
+          echo "mode=diff" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "Changed Python files: $COUNT"
+
+      # The linters' interpreter is the private source repo's pin (check 8b, (internal ref)):
+      # the caller may have no `.python-version`. setup-python, not `pipx`, which is
+      # unmeasured on `ubuntu-slim` ((internal ref) item 2).
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        if: ${{ !cancelled() && ((steps.gates.outputs.python == 'true' && (steps.ruff-files.outputs.mode == 'all' || steps.ruff-files.outputs.count != '0')) || steps.gates.outputs.shell == 'true') }}
+        with:
+          python-version-file: .org-config-tools/.python-version
+
       # ---- the format half (opt in with `format: true`) ----
       # `!cancelled()` on every step here: the early-close half above may have
       # FAILED on a finding, and this half must still report its own.
@@ -403,7 +543,7 @@ jobs:
             exit 0
           fi
           # Same three-dot diff + fail-open-to-all-files contract as the ruff
-          # job: never silently check nothing.
+          # half: never silently check nothing.
           if ! git diff --name-only --diff-filter=ACMR "$BASE_SHA...HEAD" > /tmp/fmt-diff.txt 2>/dev/null; then
             echo "mode=all" >> "$GITHUB_OUTPUT"
             echo "::warning::git diff against $BASE_SHA failed - checking all files instead of skipping."
@@ -415,20 +555,243 @@ jobs:
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           echo "Changed Python files: $COUNT"
 
-      # setup-python rather than `pipx`, for the reason #ruff records above.
+      # setup-python rather than `pipx`, for the reason the ruff half records above.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
         with:
           python-version-file: .org-config-tools/.python-version
 
       # Black and ruff walk the directory, not the git index, so the tools checkout
-      # would be judged under the caller's formatter. Removed, not excluded (`--exclude`
+      # would be judged under the caller's formatter or linter. Removed, not excluded (`--exclude`
       # overrides the caller's excludes), after setup-python reads its `.python-version`.
       - name: Drop the shared checker before the formatter walks the tree
-        if: ${{ !cancelled() && steps.gates.outputs.format == 'true' }}
+        if: ${{ !cancelled() && (steps.gates.outputs.format == 'true' || steps.gates.outputs.python == 'true') }}
         run: |
           set -euo pipefail
           rm -rf .org-config-tools
+
+      - name: Install ruff
+        if: ${{ !cancelled() && steps.gates.outputs.python == 'true' && (steps.ruff-files.outputs.mode == 'all' || steps.ruff-files.outputs.count != '0') }}
+        env:
+          RUFF_VERSION: ${{ '0.16.0' }}
+        run: |
+          set -euo pipefail
+          # The VERSION is unchanged by the runner move (`ruff-version`), so no
+          # caller's verdict changes with it -- only where the minute is billed.
+          python -m pip install --disable-pip-version-check "ruff==$RUFF_VERSION"
+          ruff --version
+
+      - name: ruff check
+        if: ${{ !cancelled() && steps.gates.outputs.python == 'true' && (steps.ruff-files.outputs.mode == 'all' || steps.ruff-files.outputs.count != '0') }}
+        env:
+          MODE: ${{ steps.ruff-files.outputs.mode }}
+          SELECT: ${{ 'E4,E7,E9,F' }}
+          PATHS: ${{ '.' }}
+          SOFT_FAIL: ${{ false }}
+        run: |
+          set -uo pipefail
+
+          # Never override a repo that has made its own choices.
+          CONFIGURED=0
+          if [ -f ruff.toml ] || [ -f .ruff.toml ]; then CONFIGURED=1; fi
+          if [ -f pyproject.toml ] && grep -q '^\[tool\.ruff' pyproject.toml; then CONFIGURED=1; fi
+
+          set -- --output-format=concise --no-cache
+          if [ "$CONFIGURED" = "1" ]; then
+            echo "Using this repo's own ruff configuration."
+          else
+            echo "No ruff config found — using the shared default selection: $SELECT"
+            set -- "$@" --isolated --select "$SELECT"
+          fi
+
+          RC=0
+          if [ "$MODE" = "all" ]; then
+            # shellcheck disable=SC2086  # PATHS is a deliberate word-split list
+            ruff check "$@" $PATHS > /tmp/ruff.out 2>&1 || RC=$?
+          else
+            # THE FILE LIST IS PASSED AS AN ARRAY, NOT THROUGH xargs, so that RC
+            # is RUFF'S exit code: GNU xargs remaps any child status in 1-125 to
+            # 123 ((internal ref)), which erases the "1 = findings" / "2 =
+            # could not run" distinction the verdict check below needs. Line-per-
+            # path read, and the empty list ruff would read as "everything" is refused.
+            FILES=()
+            while IFS= read -r f; do FILES+=("$f"); done < /tmp/py-files.txt
+            if [ "${#FILES[@]}" -eq 0 ]; then
+              echo "::error::ruff: the changed-file list is empty although this step was gated on it -- refusing to scan nothing"
+              exit 2
+            fi
+            ruff check "$@" "${FILES[@]}" > /tmp/ruff.out 2>&1 || RC=$?
+          fi
+
+          cat /tmp/ruff.out
+
+          # ONLY 0 AND 1 ARE VERDICTS (Bugbot on (internal ref)): 2 = abnormal
+          # termination, 126/127 = the tool did not run; none is a scan result,
+          # so this exits 2 BEFORE soft-fail can see it. Whitelist 0/1 rather than
+          # test `= 2` -- a 127 once sailed through green ((internal ref)).
+          if [ "$RC" != "0" ] && [ "$RC" != "1" ]; then
+            echo "::error::ruff could not run (exit $RC) — the result is UNKNOWN, not clean"
+            {
+              echo "### ruff"
+              echo ""
+              echo "**ruff exited \`$RC\`** — not a verdict (0 = clean, 1 = findings). Hard failure regardless of \`soft-fail\`: a scan that could not run has not passed."
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+          if [ "$SOFT_FAIL" = "true" ]; then LEVEL=warning; else LEVEL=error; fi
+          # concise format: path:line:col: CODE message
+          awk -v lvl="$LEVEL" '
+            /^[^ ]+:[0-9]+:[0-9]+: / {
+              split($0, p, ":")
+              msg=$0; sub(/^[^:]*:[0-9]+:[0-9]+: /, "", msg)
+              printf "::%s file=%s,line=%s,col=%s,title=ruff::%s\n", lvl, p[1], p[2], p[3], msg
+            }' /tmp/ruff.out
+
+          COUNT=$(grep -cE '^[^ ]+:[0-9]+:[0-9]+: ' /tmp/ruff.out || true)
+          {
+            echo "### ruff"
+            echo ""
+            if [ "$COUNT" = "0" ]; then
+              echo "No findings."
+            else
+              echo "**$COUNT finding(s).**"
+              echo ""
+              echo '```'
+              head -200 /tmp/ruff.out
+              echo '```'
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$RC" != "0" ] && [ "$SOFT_FAIL" = "true" ]; then
+            echo "soft-fail is on — reporting only, not failing this job."
+            exit 0
+          fi
+          exit "$RC"
+
+      - name: Install shellcheck 0.9.0
+        if: ${{ !cancelled() && steps.gates.outputs.shell == 'true' }}
+        run: |
+          set -euo pipefail
+          # The sha256 PyPI publishes for the manylinux x86_64 wheel of the
+          # `shellcheck-py` 0.9.0.6 package (its only Linux x86_64 file, tagged
+          # manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64).
+          # `--only-binary` keeps pip off the sdist, whose build would download
+          # the binary itself; `--require-hashes` refuses any other file.
+          printf '%s\n' 'shellcheck-py==0.9.0.6 --hash=sha256:730235c4f92657884f8b343d5426e4dc28e9a6ba9ad54d469cd038e340ea5be0' \
+            > /tmp/shellcheck-requirements.txt
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: \
+            -r /tmp/shellcheck-requirements.txt
+
+      - name: shellcheck
+        if: ${{ !cancelled() && steps.gates.outputs.shell == 'true' }}
+        env:
+          ALL_FILES: ${{ false }}
+          SEVERITY: ${{ 'error' }}
+          SOFT_FAIL: ${{ false }}
+        run: |
+          set -uo pipefail
+          # Installed by the step above. The version is the analyser, so it is
+          # checked rather than trusted: anything but 0.9.0 is a hard failure,
+          # never a verdict. (A comment here must not begin with the tool's
+          # name: that is the syntax for an inline directive and the tool
+          # fails to parse it.)
+          VERSION=$(shellcheck --version | sed -n 's/^version: //p')
+          echo "version: $VERSION"
+          if [ "$VERSION" != "0.9.0" ]; then
+            echo "::error::shellcheck reports version '$VERSION', not the pinned 0.9.0 -- the analyser moved; no scan was run"
+            exit 1
+          fi
+
+          # Collect shell files by extension or shebang, from the diff or all.
+          : > /tmp/sh-files.txt
+          if [ "$ALL_FILES" = "true" ] || [ -z "${BASE_SHA:-}" ]; then
+            git ls-files > /tmp/cand.txt
+          else
+            git diff --name-only --diff-filter=ACMR "$BASE_SHA...HEAD" > /tmp/cand.txt \
+              || git ls-files > /tmp/cand.txt
+          fi
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.sh|*.bash|*.ksh) printf '%s\n' "$f" >> /tmp/sh-files.txt ;;
+              *.bats|*.ps1|*.psm1|*.zsh) ;;
+              *) head -n 1 "$f" 2>/dev/null \
+                   | grep -Eq '^#![[:space:]]*[^[:space:]]*(/|[[:space:]])(ba|da|k)?sh([[:space:]]|$)' \
+                   && printf '%s\n' "$f" >> /tmp/sh-files.txt ;;
+            esac
+          done < /tmp/cand.txt
+
+          COUNT_FILES=$(wc -l < /tmp/sh-files.txt | tr -d ' ')
+          echo "Shell files to check: $COUNT_FILES"
+          if [ "$COUNT_FILES" = "0" ]; then
+            {
+              echo "### shellcheck"
+              echo ""
+              echo "No shell files in scope."
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # SC1091 ("not following sourced file") is unavoidable for a library
+          # sourced through a variable path. AS AN ARRAY, NOT THROUGH xargs --
+          # same reason as the ruff half: the verdict check below must see
+          # SHELLCHECK'S own code, and the list is non-empty by the exit above.
+          FILES=()
+          while IFS= read -r f; do FILES+=("$f"); done < /tmp/sh-files.txt
+          RC=0
+          shellcheck --severity="$SEVERITY" --format=gcc --exclude=SC1091 "${FILES[@]}" \
+            > /tmp/shellcheck.out 2>&1 || RC=$?
+
+          cat /tmp/shellcheck.out
+
+          # ONLY 0 AND 1 ARE VERDICTS (Bugbot on (internal ref)): 2-4 and 126/127
+          # are not scan results and exit 2 here, before the soft-fail decision.
+          # Whitelist, not `= 2` ((internal ref)).
+          if [ "$RC" != "0" ] && [ "$RC" != "1" ]; then
+            echo "::error::shellcheck could not run (exit $RC) — the result is UNKNOWN, not clean"
+            {
+              echo "### shellcheck"
+              echo ""
+              echo "**shellcheck exited \`$RC\`** — not a verdict (0 = clean, 1 = findings). Hard failure regardless of \`soft-fail\`: a scan that could not run has not passed."
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+          if [ "$SOFT_FAIL" = "true" ]; then LEVEL=warning; else LEVEL=error; fi
+          # gcc format: path:line:col: severity: message [SCxxxx]
+          awk -v lvl="$LEVEL" '
+            /^[^ ]+:[0-9]+:[0-9]+: / {
+              split($0, p, ":")
+              msg=$0; sub(/^[^:]*:[0-9]+:[0-9]+: /, "", msg)
+              printf "::%s file=%s,line=%s,col=%s,title=shellcheck::%s\n", lvl, p[1], p[2], p[3], msg
+            }' /tmp/shellcheck.out
+
+          COUNT=$(grep -cE '^[^ ]+:[0-9]+:[0-9]+: ' /tmp/shellcheck.out || true)
+          {
+            echo "### shellcheck (severity: $SEVERITY)"
+            echo ""
+            if [ "$COUNT" = "0" ]; then
+              echo "No findings across $COUNT_FILES file(s)."
+            else
+              echo "**$COUNT finding(s)** across $COUNT_FILES file(s)."
+              echo ""
+              echo '```'
+              head -200 /tmp/shellcheck.out
+              echo '```'
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$RC" != "0" ] && [ "$SOFT_FAIL" = "true" ]; then
+            echo "soft-fail is on — reporting only, not failing this job."
+            exit 0
+          fi
+          exit "$RC"
 
       - name: Validate the formatter input
         # The comparison is in bash: a workflow `==`/`!=` ignores case, so `Ruff` would
@@ -456,7 +819,7 @@ jobs:
           case "$FORMATTER" in
             black) ;;
             ruff)
-              # ruff-version is lint-pins.yml's ruff, the same pin the ruff job runs.
+              # ruff-version is lint-pins.yml's ruff, the same pin the ruff half runs.
               python -m pip install --disable-pip-version-check "ruff==$RUFF_VERSION"
               ruff --version
               exit 0 ;;
@@ -610,20 +973,127 @@ jobs:
           fi
           exit 0
 
-  # --------------------------------------------------------------- gitleaks ---
-  gitleaks:
-    name: quality / gitleaks
+  # ------------------------------------------ gitleaks + house-rules + action-pins ---
+  # THE THREE REQUIRED CHECKS IN ONE JOB ((internal ref)): each was its own job,
+  # billing a rounded-up minute for seconds of scanning. Each half is gated on its own
+  # input and runs under `!cancelled()`, so none hides another's finding; `verdicts`
+  # records `pass` for a half only when its steps succeeded.
+  #
+  # THE CONTEXTS STAY ((internal ref) D84 S1): `quality / gitleaks`, `quality / house-rules` and
+  # `quality / action-pins` are still the jobs of those names, below. Each runs only when
+  # its half did not pass, and fails; on a pass it is skipped, which branch protection,
+  # `ci-gate` and the desk read as green, and which bills nothing.
+  required-checks:
+    name: quality / gitleaks + house-rules + action-pins
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 14  # under ubuntu-slim's hard 15-minute cap, so the timeout speaks before the platform does
+    outputs:
+      gitleaks: ${{ steps.verdicts.outputs.gitleaks }}
+      house-rules: ${{ steps.verdicts.outputs.house_rules }}
+      action-pins: ${{ steps.verdicts.outputs.action_pins }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history: the scan walks the PR's commit range, so the base
+          # Full history: the gitleaks half walks the PR's commit range, so the base
           # commit has to exist locally. A shallow clone silently scans nothing.
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      # Gated on step outputs, not `inputs.*`: a public render refuses a step whose
+      # condition folds to constant false.
+      - name: Which halves this caller armed
+        id: gates
+        env:
+          GITLEAKS: ${{ true }}
+          HOUSE_RULES: ${{ true }}
+          DEAD_WEIGHT: ${{ true }}
+          LINGUIST_GENERATED: ${{ true }}
+          ACTION_PINS: ${{ true }}
+        run: |
+          set -euo pipefail
+          {
+            echo "gitleaks=${GITLEAKS}"
+            echo "house_rules=${HOUSE_RULES}"
+            echo "dead_weight=${DEAD_WEIGHT}"
+            echo "linguist_generated=${LINGUIST_GENERATED}"
+            echo "action_pins=${ACTION_PINS}"
+          } >> "$GITHUB_OUTPUT"
+          echo "gitleaks=${GITLEAKS} house-rules=${HOUSE_RULES} dead-weight=${DEAD_WEIGHT} linguist-generated=${LINGUIST_GENERATED} action-pins=${ACTION_PINS}"
+
+      # ---- the house-rules half's setup, first, so no other half's red can skip it ----
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        if: ${{ steps.gates.outputs.house_rules == 'true' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
+        id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+
+      # THE TOOLS REF ((internal ref) D4, (internal ref)): `job.workflow_sha` is the commit
+      # of THIS reusable file, so the scripts below are the ones it was reviewed
+      # with; `tools-ref` overrides it for a test. An EMPTY ref would check out the
+      # tools repo's DEFAULT branch fleet-wide, so it is refused. `toJSON(job)` because
+      # actionlint's `job` schema (1.7.12) does not know `workflow_sha`.
+      - name: Resolve the tools ref, refusing an empty one
+        id: tools-ref
+        if: ${{ steps.gates.outputs.house_rules == 'true' }}
+        env:
+          TOOLS_REF: ${{ 'main' }}
+          JOB_CONTEXT: ${{ toJSON(job) }}
+        run: |
+          if [ -z "$TOOLS_REF" ]; then
+            case "$JOB_CONTEXT" in
+              *'"workflow_sha"'*) TOOLS_REF="${JOB_CONTEXT#*\"workflow_sha\": \"}"; TOOLS_REF="${TOOLS_REF%%\"*}" ;;
+            esac
+          fi
+          if ! [[ "$TOOLS_REF" =~ ^[0-9a-f]{40}$ || ( -n "$TOOLS_REF" && "$TOOLS_REF" != *[![:alnum:]._/-]* ) ]]; then
+            echo "::error::the tools ref is empty or not a ref (${TOOLS_REF:-<empty>}); an empty ref would check out the tools repo's default branch instead of the commit this workflow was pinned at. Refusing."
+            exit 1
+          fi
+          echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
+          echo "tools ref: $TOOLS_REF"
+      - name: Check out the shared checker
+        id: house-rules-tools
+        if: ${{ steps.gates.outputs.house_rules == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tracebloc/org-config
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          ref: ${{ 'main' }}
+          path: .org-config-tools
+          persist-credentials: false
+
+      # ---- the gitleaks half (on by default) ----
       - name: Install gitleaks (version + SHA-256 pinned)
+        id: gitleaks-install
+        if: ${{ !cancelled() && steps.gates.outputs.gitleaks == 'true' }}
         env:
           GITLEAKS_VERSION: "8.30.1"
           GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
@@ -647,6 +1117,8 @@ jobs:
           /tmp/gitleaks version
 
       - name: Scan for leaked credentials
+        id: gitleaks-scan
+        if: ${{ !cancelled() && steps.gates.outputs.gitleaks == 'true' }}
         env:
           ALL_FILES: ${{ false }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -805,83 +1277,10 @@ jobs:
           fi
           exit "$RC"
 
-  # ------------------------------------------------------------ house rules ---
-  house-rules:
-    name: quality / house-rules
-    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      # Three attempts, each run only after the one before failed: the action
-      # retries HTTP 5xx only. mint-scope.py holds the rule.
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
-        id: org-config-token-try1
-        continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
-        id: org-config-token-try2
-        if: steps.org-config-token-try1.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
-        id: org-config-token
-        if: steps.org-config-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-
-      # THE TOOLS REF ((internal ref) D4, (internal ref)): `job.workflow_sha` is the commit
-      # of THIS reusable file, so the scripts below are the ones it was reviewed
-      # with; `tools-ref` overrides it for a test. An EMPTY ref would check out the
-      # tools repo's DEFAULT branch fleet-wide, so it is refused. `toJSON(job)` because
-      # actionlint's `job` schema (1.7.12) does not know `workflow_sha`.
-      - name: Resolve the tools ref, refusing an empty one
-        id: tools-ref
-        env:
-          TOOLS_REF: ${{ 'main' }}
-          JOB_CONTEXT: ${{ toJSON(job) }}
-        run: |
-          if [ -z "$TOOLS_REF" ]; then
-            case "$JOB_CONTEXT" in
-              *'"workflow_sha"'*) TOOLS_REF="${JOB_CONTEXT#*\"workflow_sha\": \"}"; TOOLS_REF="${TOOLS_REF%%\"*}" ;;
-            esac
-          fi
-          if ! [[ "$TOOLS_REF" =~ ^[0-9a-f]{40}$ || ( -n "$TOOLS_REF" && "$TOOLS_REF" != *[![:alnum:]._/-]* ) ]]; then
-            echo "::error::the tools ref is empty or not a ref (${TOOLS_REF:-<empty>}); an empty ref would check out the tools repo's default branch instead of the commit this workflow was pinned at. Refusing."
-            exit 1
-          fi
-          echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
-          echo "tools ref: $TOOLS_REF"
-      - name: Check out the shared checker
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: tracebloc/org-config
-          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
-          ref: ${{ 'main' }}
-          path: .org-config-tools
-          persist-credentials: false
-
+      # ---- the house-rules half (on by default) ----
       - name: Run the house-rules checker
+        id: house-rules-check
+        if: ${{ !cancelled() && steps.gates.outputs.house_rules == 'true' }}
         env:
           ALL_FILES: ${{ false }}
           CONFIG: ${{ '.house-rules.conf' }}
@@ -920,6 +1319,8 @@ jobs:
       # a pin dead. Advisory by default (`dead-weight-soft-fail`), hard per
       # caller; the python >= 3.11 (tomllib) guard is a refusal, not a skip.
       - name: Run the dead-weight checker
+        id: dead-weight
+        if: ${{ !cancelled() && steps.gates.outputs.house_rules == 'true' && steps.gates.outputs.dead_weight == 'true' }}
         env:
           CONFIG: ${{ '.house-rules.conf' }}
           EXCLUDE: ${{ '' }}
@@ -950,6 +1351,8 @@ jobs:
       # unmarked lockfile or render can push a promotion past its limit ((internal ref)).
       # WHOLE-TREE, git's own attribute answer; stdlib only.
       - name: Run the linguist-generated checker
+        id: linguist-generated
+        if: ${{ !cancelled() && steps.gates.outputs.house_rules == 'true' && steps.gates.outputs.linguist_generated == 'true' }}
         env:
           SOFT_FAIL: ${{ true }}
         run: |
@@ -966,6 +1369,8 @@ jobs:
       # run. Rides THIS job for dead-weight's reason; WHOLE-TREE, never soft. A workflow it cannot
       # read, or no pwsh or yq on the runner, is red: the check cannot tell, so it refuses.
       - name: Run the PowerShell parse checker
+        id: pwsh-parse
+        if: ${{ !cancelled() && steps.gates.outputs.house_rules == 'true' }}
         run: |
           set -uo pipefail
           python3 .org-config-tools/scripts/pwsh-parse.py --root . --github --summary "$GITHUB_STEP_SUMMARY"
@@ -974,157 +1379,34 @@ jobs:
       # one ((internal ref)). Rides THIS job for dead-weight's reason; WHOLE-TREE, never soft; the
       # repo's `claude_budget:` exception is read from the tools tree's inventory.
       - name: Run the CLAUDE.md budget check
+        id: claude-budget
+        if: ${{ !cancelled() && steps.gates.outputs.house_rules == 'true' }}
         run: |
           set -uo pipefail
           python3 .org-config-tools/scripts/claude-budget.py --root . --github --summary "$GITHUB_STEP_SUMMARY" \
             --inventory .org-config-tools/repo-inventory.yml --repo "${GITHUB_REPOSITORY#*/}"
 
-  # Whole-tree action-pin gate ((internal ref), D10). Hand-pinning does not hold:
-  # two PRs pinned and re-added the same action in non-overlapping hunks and
-  # both merged cleanly ((internal ref), (internal ref)). WHOLE-TREE, NEVER
-  # DIFF-SCOPED: a guard that inspects only what a PR adds reports clean forever
-  # over the existing backlog. THE GRAMMAR is a strict line grammar over the
-  # `uses:` ref strings, not a YAML parse; anything it cannot parse -- e.g.
-  # `uses: ${{ ... }}` -- is REPORTED, since a guard that cannot verify must
-  # refuse to claim it did ((internal ref) property 2).
-  #
-  # ALLOWED forms (everything else is a finding):
-  #   ./local/path                      repo-local actions
-  #   tracebloc/<...>@main              org reusables float on @main BY DECISION
-  #                                     ((internal ref) Q3; any other tracebloc ref is
-  #                                     drift, same rule as caller-drift's)
-  #   owner/action[/path]@<40-hex sha>  D10 pin (trailing "# vX.Y.Z" comment is
-  #                                     convention but not enforced here)
-  #   docker://image@sha256:<digest>    digest-pinned images only
-  # ------------------------------------------------------------ runtime pins ----
-  # RULE 8B IN THE REPO'S OWN CI ((internal ref)). The fleet audit
-  # (caller-drift.yml's `pipeline` job) judges every repo's workflows once a day and
-  # gates nothing; this job judges THIS repo's on every pull request, so a literal
-  # `python-version:` or `node-version:` is refused where it is written. One judge for
-  # both: scripts/runtime-pin-check.py loads pipeline.py's `runtime_findings` and
-  # `read_declarations`. WHOLE-TREE (the workflows directory is small, and a literal
-  # left in an untouched file is still the drift). A finding the inventory's
-  # `pipeline_declared` names for this repo, or for `*`, is a warning until the repo
-  # is moved and its entry deleted; anything the checker cannot read is exit 2, a red
-  # whatever `soft-fail` says. The `caller_inputs` floor arms it and onboard_repo.py
-  # re-renders each caller and copy.
-  runtime-pins:
-    name: quality / runtime-pins
-    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-
-      # Three attempts, each run only after the one before failed: the action
-      # retries HTTP 5xx only. mint-scope.py holds the rule.
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
-        id: org-config-token-try1
-        continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
-        id: org-config-token-try2
-        if: steps.org-config-token-try1.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
-        id: org-config-token
-        if: steps.org-config-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
-          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: org-config
-          permission-contents: read
-
-      # THE TOOLS REF ((internal ref) D4): `job.workflow_sha` is the commit of THIS reusable
-      # file, so the checker and the inventory are the ones it was reviewed with;
-      # `tools-ref` overrides it for a test. An EMPTY ref is refused.
-      - name: Resolve the tools ref, refusing an empty one
-        id: tools-ref
-        env:
-          TOOLS_REF: ${{ 'main' }}
-          JOB_CONTEXT: ${{ toJSON(job) }}
-        run: |
-          if [ -z "$TOOLS_REF" ]; then
-            case "$JOB_CONTEXT" in
-              *'"workflow_sha"'*) TOOLS_REF="${JOB_CONTEXT#*\"workflow_sha\": \"}"; TOOLS_REF="${TOOLS_REF%%\"*}" ;;
-            esac
-          fi
-          if ! [[ "$TOOLS_REF" =~ ^[0-9a-f]{40}$ || ( -n "$TOOLS_REF" && "$TOOLS_REF" != *[![:alnum:]._/-]* ) ]]; then
-            echo "::error::the tools ref is empty or not a ref (${TOOLS_REF:-<empty>}); an empty ref would check out the tools repo's default branch instead of the commit this workflow was pinned at. Refusing."
-            exit 1
-          fi
-          echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
-          echo "tools ref: $TOOLS_REF"
-      - name: Check out the checker and the inventory
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: tracebloc/org-config
-          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
-          ref: ${{ 'main' }}
-          path: .org-config-tools
-          persist-credentials: false
-
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version-file: .org-config-tools/.python-version
-
-      # Retried, as the YAML run-block phase's install is: a PyPI hiccup on a gate is
-      # re-run unread. Without PyYAML the checker exits 2 (cannot tell), never clean.
-      - name: Install PyYAML for the checker and the inventory loader
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            if python -m pip install --quiet --disable-pip-version-check \
-                 'pyyaml==6.0.2'; then
-              exit 0
-            fi
-            echo "::warning::pip install pyyaml failed (attempt ${attempt}/3)"
-            if [ "$attempt" -lt 3 ]; then
-              sleep $(( attempt * 5 ))
-            fi
-          done
-          echo "::error::could not install PyYAML after 3 attempts -- the runtime-pin check cannot run."
-          exit 1
-
-      - name: Every setup step reads its runtime version from a version file
-        env:
-          SOFT_FAIL: ${{ false }}
-          REPO: ${{ github.event.repository.name }}
-        run: |
-          set -euo pipefail
-          set -- --repo "$REPO" --inventory .org-config-tools/repo-inventory.yml
-          if [ "$SOFT_FAIL" = "true" ]; then
-            set -- "$@" --soft-fail
-          fi
-          python .org-config-tools/scripts/runtime-pin-check.py "$@" .github/workflows
-
-  action-pins:
-    name: quality / action-pins
-    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
+      # ---- the action-pins half (on by default) ----
+      # Whole-tree action-pin gate ((internal ref), D10). Hand-pinning does not hold:
+      # two PRs pinned and re-added the same action in non-overlapping hunks and
+      # both merged cleanly ((internal ref), (internal ref)). WHOLE-TREE, NEVER
+      # DIFF-SCOPED: a guard that inspects only what a PR adds reports clean forever
+      # over the existing backlog. THE GRAMMAR is a strict line grammar over the
+      # `uses:` ref strings, not a YAML parse; anything it cannot parse -- e.g.
+      # `uses: ${{ ... }}` -- is REPORTED, since a guard that cannot verify must
+      # refuse to claim it did ((internal ref) property 2).
+      #
+      # ALLOWED forms (everything else is a finding):
+      #   ./local/path                      repo-local actions
+      #   tracebloc/<...>@main              org reusables float on @main BY DECISION
+      #                                     ((internal ref) Q3; any other tracebloc ref is
+      #                                     drift, same rule as caller-drift's)
+      #   owner/action[/path]@<40-hex sha>  D10 pin (trailing "# vX.Y.Z" comment is
+      #                                     convention but not enforced here)
+      #   docker://image@sha256:<digest>    digest-pinned images only
       - name: Scan every workflow for unpinned action refs
+        id: action-pins-scan
+        if: ${{ !cancelled() && steps.gates.outputs.action_pins == 'true' }}
         env:
           # The pin-specific override alone decides this job's posture, so a repo
           # can arm the supply-chain check while the rest of its suite is still
@@ -1209,3 +1491,94 @@ jobs:
           if findings:
               print("soft-fail is on - reporting only, not failing this job.")
           PY
+
+      # PER-HALF VERDICTS, read from every step's conclusion. A half is `pass` only when it
+      # was armed, the job was not cancelled or timed out, each CORE step concluded `success`,
+      # and each other step `success`, `skipped` (its input off) or absent: never `cancelled`.
+      # `steps` arrives as JSON, so a step the public render leaves out (the token wait,
+      # runner-linux) reads as absent rather than breaking an expression; neither is core.
+      - name: Record each half's verdict
+        id: verdicts
+        if: ${{ always() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+          GATE_GITLEAKS: ${{ steps.gates.outputs.gitleaks }}
+          GATE_HOUSE_RULES: ${{ steps.gates.outputs.house_rules }}
+          GATE_ACTION_PINS: ${{ steps.gates.outputs.action_pins }}
+        run: |
+          set -euo pipefail
+          verdict() {  # <gate> <core ids> <other ids>
+            local id c
+            [ "$1" = "true" ] || { echo off; return; }
+            [ "${JOB_STATUS:-}" != "cancelled" ] || { echo "fail:job=cancelled"; return; }
+            for id in $2; do
+              c=$(jq -r --arg id "$id" '.[$id].conclusion // "absent"' <<<"$STEPS")
+              [ "$c" = "success" ] || { echo "fail:$id=$c"; return; }
+            done
+            for id in $3; do
+              c=$(jq -r --arg id "$id" '.[$id].conclusion // "absent"' <<<"$STEPS")
+              case "$c" in success|skipped|absent) ;; *) echo "fail:$id=$c"; return ;; esac
+            done
+            echo pass
+          }
+          GL=$(verdict "${GATE_GITLEAKS:-}" "gitleaks-install gitleaks-scan" "")
+          HR=$(verdict "${GATE_HOUSE_RULES:-}" \
+            "tools-ref house-rules-tools house-rules-check pwsh-parse claude-budget" \
+            "org-config-token-try1 org-config-token-try2 org-config-token wait-org-config-token \
+             dead-weight linguist-generated runner-linux")
+          AP=$(verdict "${GATE_ACTION_PINS:-}" "action-pins-scan" "")
+          echo "gitleaks=${GL} house-rules=${HR} action-pins=${AP}"
+          {
+            echo "gitleaks=${GL%%:*}"
+            echo "house_rules=${HR%%:*}"
+            echo "action_pins=${AP%%:*}"
+          } >> "$GITHUB_OUTPUT"
+
+  # ---- `quality / gitleaks`: red only when the credential scan in `required-checks` did not pass ----
+  gitleaks:
+    name: quality / gitleaks
+    needs: [required-checks]
+    if: ${{ always() && true && needs.required-checks.outputs.gitleaks != 'pass' }}
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 2
+    steps:
+      - name: Report the gitleaks half's verdict
+        env:
+          VERDICT: ${{ needs.required-checks.outputs.gitleaks }}
+          RESULT: ${{ needs.required-checks.result }}
+        run: |
+          echo "::error::the gitleaks half of required-checks did not pass (verdict '${VERDICT:-none}', job ${RESULT}); its findings are in that job's log and summary."
+          exit 1
+
+  # ---- `quality / house-rules`: red only when the house-rules checks in `required-checks` did not pass ----
+  house-rules:
+    name: quality / house-rules
+    needs: [required-checks]
+    if: ${{ always() && true && needs.required-checks.outputs.house-rules != 'pass' }}
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 2
+    steps:
+      - name: Report the house-rules half's verdict
+        env:
+          VERDICT: ${{ needs.required-checks.outputs.house-rules }}
+          RESULT: ${{ needs.required-checks.result }}
+        run: |
+          echo "::error::the house-rules half of required-checks did not pass (verdict '${VERDICT:-none}', job ${RESULT}); its findings are in that job's log and summary."
+          exit 1
+
+  # ---- `quality / action-pins`: red only when the action-pin scan in `required-checks` did not pass ----
+  action-pins:
+    name: quality / action-pins
+    needs: [required-checks]
+    if: ${{ always() && true && needs.required-checks.outputs.action-pins != 'pass' }}
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 2
+    steps:
+      - name: Report the action-pins half's verdict
+        env:
+          VERDICT: ${{ needs.required-checks.outputs.action-pins }}
+          RESULT: ${{ needs.required-checks.result }}
+        run: |
+          echo "::error::the action-pins half of required-checks did not pass (verdict '${VERDICT:-none}', job ${RESULT}); its findings are in that job's log and summary."
+          exit 1
