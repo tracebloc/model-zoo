@@ -1,0 +1,238 @@
+# GENERATED FILE -- DO NOT EDIT BY HAND.
+#
+# Self-contained copy of the reusable workflow `.github/workflows/merge-after.yml`
+# (blob 44344a04307dd8cffc48456b1d92132fd4d5996f) folded with the private source repo's own caller of it,
+# `.github/workflows/merge-after-caller.yml` (blob 5bd847dd947cde8fffde3b49c88ef1135edf7cbb), for a PUBLIC repo: GitHub lets a
+# public repo `uses:` a reusable workflow only from a public repo, and the
+# reusables live in the private source repo. So this file carries the
+# reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
+# resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
+# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# App-token secrets are named directly; a job whose condition resolves to a
+# constant false is omitted; and each job's display name keeps the
+# `merge-after / ` prefix so the check contexts branch protection requires do
+# not change. Scripts are still fetched from the private source repo at run time with a
+# read-only App installation token; on a fork PR that token cannot be minted
+# (no secrets), so the checkout fails closed rather than running untrusted input.
+# Where the copy checks the private source repo out, its `tools-ref` is the literal `main` --
+# the ref every caller of the reusable pins -- because a public copy has no
+# reusable to take the commit from (the private original defaults to its own).
+#
+# PUBLIC SURFACE. This file is delivered to a public repo. Exactly what was
+# scrubbed, and what was not:
+#
+#   * COMMENT TEXT -- a whole-line YAML `#` comment, a `#`-first line of a `run:`
+#     script that is not inside a heredoc, and this header -- was scrubbed: every
+#     private-repo issue reference, private repo name (org-qualified OR bare),
+#     RFC id and tenant name became `(internal ref)`, and the private repo this
+#     file was generated from became `the private source repo`.
+#     A bare name is left alone where the next character is `/` or `#`: that is a
+#     path or branch prefix, or the issue form, which is matched on its own.
+#     A name that is also an ordinary English word, declared as such on the
+#     inventory row, is left alone in prose as well: it is scrubbed only inside a
+#     code span, as `<org>/<repo>` (URL or not), or as `<repo>#N`.
+#   * CODE -- everything else: commands, heredoc bodies, strings a workflow posts,
+#     `repository:` values, URLs, step names -- was NOT edited. An internal
+#     reference there refuses the render (it is a defect in the source). A BARE
+#     private repo name is never judged in code at all: several are also public
+#     product identifiers -- an image a public chart installs, a package name, a
+#     branch prefix -- so only the org-qualified spelling refuses there, with one
+#     exception: the name of the private repo this file was generated from, which
+#     the code states verbatim because the workflow checks that repo out and
+#     fetches its scripts from it at run time.
+#
+# Regenerate:  python3 scripts/render-self-contained.py          (in the private source repo)
+# Verify:      python3 scripts/render-self-contained.py --check  (make selftest-self-contained)
+#
+# The comments below are the reusable's own and describe the reusable; where
+# they mention `inputs.*` or callers, read them as history.
+#
+# SWAPPED: step `Fetch the check's scripts` of job `status` fetches with a plain `actions/checkout`.
+# The fetch-repo composite action of the private source repo (git retries, then
+# the API tarball) cannot be used from a public repo, so this copy runs without them.
+
+name: Merge after
+
+# Reusable workflow ((internal ref), epic (internal ref)). A pull request that
+# must wait for another one says so on a body line, `Merge after: tracebloc/<repo>#<n>`,
+# optionally followed by ` on staging`, and this check posts the commit status `merge-after`
+# on its head: pending while the named pull request is open (or merged and not yet on that
+# repository's `staging`), green once every line is met or when there is none, red on a line
+# it cannot parse or a fact it cannot read. scripts/merge_after.py is the grammar and the
+# verdict, scripts/merge-after-check.py the reads and the writes; this file is the wiring.
+#
+# WHY A COMMIT STATUS AND NOT THIS JOB'S CHECK RUN. A check run ends green or red, and a wait
+# is neither: red would fire the desk's FIX MODE at a pull request with nothing to fix. A
+# status can stay `pending`, which auto-merge waits on while protection requires it, and a
+# scheduled run can move it on a head no pull-request event touches. The job's own check run
+# (`<caller job> / status`) only says whether the statuses were posted.
+#
+# THE CONTEXT IS MEANT TO BE REQUIRED on `develop`, because auto-merge waits only for
+# required contexts. ARMING IS FOUR STEPS, IN THIS ORDER: (1) this file reaches `main` --
+# every caller pins `@main`; (2) callers are rendered by scripts/onboard_repo.py from
+# `.github/caller-templates/merge-after-caller.yml`, one PR per repo, and the context is
+# ADVICE; (3) on a repo whose `develop` merges through a merge queue, its caller gains
+# `merge_group:` (only there: pipeline conformance refuses the trigger on a branch with no
+# queue), so the context reports on the queue's commit; (4) a person adds `merge-after` to
+# `develop` protection on a repo whose caller has posted green. Never the reverse: a
+# required context no workflow posts parks every pull request.
+#
+# WHAT A CALLER MUST TRIGGER ON:
+#   pull_request [opened, edited, reopened, synchronize, ready_for_review] -- `edited` is
+#     load-bearing: the line lives in the body, and a body edit moves no sha.
+#   schedule -- the one thing that turns a waiting head green: the pull request it waits
+#     for merges or reaches staging in ANOTHER repository, which sends this one no event.
+#   workflow_dispatch -- a sweep by hand.
+#   merge_group -- only where step 3 says.
+# NO `paths:` OR `branches:` FILTER: a filtered required check never reports on the pull
+# request it skips. NO `concurrency:` with `cancel-in-progress: true`
+# (scripts/reusable-no-cancel.py). The script re-reads the body before it posts, so a late run
+# judges the body as it stands.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  schedule:
+    - cron: '7,22,37,52 * * * *'  # every quarter hour, off the hour
+  workflow_dispatch:
+
+# The caller must grant at least these: `pull-requests: read` and `contents: read` read this
+# repository's open pull requests and their head commits, `statuses: write` posts the verdict.
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  status:
+    name: merge-after / status
+    # `ubuntu-slim` ((internal ref)): one GraphQL read, a few REST reads, a post.
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 10
+    steps:
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
+        id: org-config-token-try1
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 1
+        id: org-config-token-try2
+        if: steps.org-config-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+      - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
+        id: org-config-token
+        if: steps.org-config-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: org-config
+          permission-contents: read
+
+      # THE TOOLS REF ((internal ref) D4, (internal ref)): `job.workflow_sha` is the commit of THIS
+      # reusable file. An EMPTY ref would check out the tools repo's default branch, so it is
+      # refused. `toJSON(job)` because actionlint's `job` schema does not know `workflow_sha`.
+      - name: Resolve the tools ref, refusing an empty one
+        id: tools-ref
+        env:
+          TOOLS_REF: ${{ 'main' }}
+          JOB_CONTEXT: ${{ toJSON(job) }}
+        run: |
+          if [ -z "$TOOLS_REF" ]; then
+            case "$JOB_CONTEXT" in
+              *'"workflow_sha"'*) TOOLS_REF="${JOB_CONTEXT#*\"workflow_sha\": \"}"; TOOLS_REF="${TOOLS_REF%%\"*}" ;;
+            esac
+          fi
+          if ! [[ "$TOOLS_REF" =~ ^[0-9a-f]{40}$ || ( -n "$TOOLS_REF" && "$TOOLS_REF" != *[![:alnum:]._/-]* ) ]]; then
+            echo "::error::the tools ref is empty or not a ref (${TOOLS_REF:-<empty>}); an empty ref would check out the tools repo's default branch instead of the commit this workflow was pinned at. Refusing."
+            exit 1
+          fi
+          echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
+          echo "tools ref: $TOOLS_REF"
+
+      # This repository's fetch-repo action retries git on the same token, then takes the API
+      # tarball, and fails closed ((internal ref)). Files only: no git runs in the tools tree.
+      - name: Fetch the check's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tracebloc/org-config
+          ref: ${{ 'main' }}
+          path: .org-config-tools
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version-file: .org-config-tools/.python-version
+
+      # Which heads to judge and which repositories the judge reads. The PR body is read
+      # from the API by the script, never interpolated here.
+      - name: Plan the heads to judge
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .org-config-tools/scripts/merge-after-check.py plan --out "$RUNNER_TEMP/merge-after-plan.json"
+
+      # Read-only, and only on the repositories the lines name: no mint at all on a run whose
+      # pull requests name none. A refused mint fails nothing here: the post step reads every
+      # named pull request as unread and posts `error`, which is the finding.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint a read-only token for the pull requests the lines name
+        id: deps-token-try1
+        if: steps.plan.outputs.repos != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.repos }}
+          permission-contents: read
+          permission-pull-requests: read
+      - name: Mint a read-only token for the pull requests the lines name, retry 1
+        id: deps-token-try2
+        if: steps.deps-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.repos }}
+          permission-contents: read
+          permission-pull-requests: read
+      - name: Mint a read-only token for the pull requests the lines name, retry 2
+        id: deps-token
+        if: steps.deps-token-try2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.repos }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Post the merge-after status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPS_TOKEN: ${{ steps.deps-token-try1.outputs.token || steps.deps-token-try2.outputs.token || steps.deps-token.outputs.token }}
+          DEPS_MINT: ${{ (steps.deps-token-try1.outcome != 'failure' && steps.deps-token-try1.outcome || steps.deps-token-try2.outcome != 'failure' && steps.deps-token-try2.outcome || steps.deps-token.outcome) }}
+        run: python3 .org-config-tools/scripts/merge-after-check.py post --plan "$RUNNER_TEMP/merge-after-plan.json"
