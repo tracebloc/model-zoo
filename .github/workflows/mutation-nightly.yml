@@ -53,7 +53,7 @@
 # The comments below are the reusable's own and describe the reusable; where
 # they mention `inputs.*` or callers, read them as history.
 #
-# LEFT OUT: step `actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97` of job `run`, whose condition resolves to a
+# LEFT OUT: step `actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` of job `run`, whose condition resolves to a
 # constant false here, so it could never run.
 
 name: Mutation nightly
@@ -267,7 +267,7 @@ jobs:
           persist-credentials: false
 
       # No PyYAML: the filer reads no inventory, only the issues API and the board.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version-file: .org-config-tools/.python-version
 

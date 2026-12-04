@@ -305,7 +305,7 @@ jobs:
       # PyYAML IS PROVISIONED, NEVER ASSUMED: the YAML phase imports it and a
       # missing import is exit 2 -- a HARD failure regardless of soft-fail -- so
       # the runner image's contents are not relied on. Same pin as selftests.yml.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: ${{ steps.gates.outputs.early_close == 'true' && steps.gates.outputs.yaml_run_blocks == 'true' }}
         with:
           python-version-file: .org-config-tools/.python-version
@@ -447,7 +447,7 @@ jobs:
       # tools checkout and Python are up -- which this job already has. It runs
       # BEFORE the format half, which drops the tools checkout, and after the
       # early-close half under `!cancelled()`, so a finding of either is still reported.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: ${{ !cancelled() && steps.gates.outputs.runtime_pins == 'true' }}
         with:
           python-version-file: .org-config-tools/.python-version
@@ -522,7 +522,7 @@ jobs:
       # The linters' interpreter is the private source repo's pin (check 8b, (internal ref)):
       # the caller may have no `.python-version`. setup-python, not `pipx`, which is
       # unmeasured on `ubuntu-slim` ((internal ref) item 2).
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: ${{ !cancelled() && ((steps.gates.outputs.python == 'true' && (steps.ruff-files.outputs.mode == 'all' || steps.ruff-files.outputs.count != '0')) || steps.gates.outputs.shell == 'true') }}
         with:
           python-version-file: .org-config-tools/.python-version
@@ -556,7 +556,7 @@ jobs:
           echo "Changed Python files: $COUNT"
 
       # setup-python rather than `pipx`, for the reason the ruff half records above.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
         with:
           python-version-file: .org-config-tools/.python-version

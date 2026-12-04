@@ -1,8 +1,8 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/desk-dispatch.yml`
-# (blob 8ba16778e6542615b21c46529378890832eaefef) folded with the private source repo's own caller of it,
-# `.github/workflows/desk-dispatch-caller.yml` (blob da7925b437da4dea17b83f9fff5d9516541a5076), for a PUBLIC repo: GitHub lets a
+# (blob 6852ff7faf148c6a70cf177be795b0e29332cb99) folded with the private source repo's own caller of it,
+# `.github/workflows/desk-dispatch-caller.yml` (blob 6f7c3ee0046d7c8738157e0cd90c3668f8476895), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
@@ -238,9 +238,10 @@ on:
   # (`owes_check_suite` in the private source repo's scripts/caller-drift.py). Where Cursor Bugbot
   # finishes last, its fire waits for the private source repo's 10-minute dispatch sweep.
   # An approved PR leaving the merge path: the requeue (`REQUEUE_EVENTS` in
-  # scripts/desk-dispatch.py, which desk-dispatch-selftest holds this list to).
+  # scripts/desk-dispatch.py, which desk-dispatch-selftest holds this list to), and an `edited` PR
+  # body: the author's answer to the desk's change request ((internal ref)).
   pull_request:
-    types: [dequeued, ready_for_review, auto_merge_disabled]
+    types: [dequeued, ready_for_review, auto_merge_disabled, edited]
 
 permissions:
   contents: read
@@ -262,7 +263,7 @@ permissions:
 # the PR such an event would replace that PR's pending run. The condition is the
 # job's `if:` clause for clause; desk-dispatch-selftest evaluates both on every event.
 concurrency:
-  group: desk-dispatch-${{ github.workflow }}-${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped' && !contains(fromJSON('["Desk verdict footer", "FR gate", "Release note check", "Set PR Status", "Version bump gate"]'), github.event.workflow_run.name) || github.event_name == 'check_suite' && github.event.check_suite.app.slug == 'cursor' || github.event_name == 'pull_request' && contains(fromJSON('["dequeued", "ready_for_review", "auto_merge_disabled"]'), github.event.action) && github.event.pull_request.head.repo.full_name == github.repository) && (github.event.workflow_run.pull_requests[0].number || github.event.check_suite.pull_requests[0].number || github.event.pull_request.number || github.event.workflow_run.head_sha || github.event.check_suite.head_sha) || format('noop-{0}', github.run_id) }}
+  group: desk-dispatch-${{ github.workflow }}-${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped' && !contains(fromJSON('["Desk verdict footer", "FR gate", "Release note check", "Set PR Status", "Version bump gate"]'), github.event.workflow_run.name) || github.event_name == 'check_suite' && github.event.check_suite.app.slug == 'cursor' || github.event_name == 'pull_request' && (contains(fromJSON('["dequeued", "ready_for_review", "auto_merge_disabled"]'), github.event.action) || github.event.action == 'edited' && github.event.changes.body) && github.event.pull_request.head.repo.full_name == github.repository) && (github.event.workflow_run.pull_requests[0].number || github.event.check_suite.pull_requests[0].number || github.event.pull_request.number || github.event.workflow_run.head_sha || github.event.check_suite.head_sha) || format('noop-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # NO `permissions:` BLOCK IN THIS REUSABLE, DELIBERATELY -- see the header. (A
@@ -298,7 +299,7 @@ jobs:
     # a PR-metadata check (caller-drift's METADATA_WORKFLOWS: they re-run on edits, labels
     # and reviews, and the head the desk reads carries their verdict anyway), Cursor
     # Bugbot's suite (app slug `cursor`), or a `pull_request` action in `REQUEUE_EVENTS`
-    # (scripts/desk-dispatch.py) on a head in this repo, since a fork's run gets no
+    # (scripts/desk-dispatch.py), or an `edited` that changed the PR body ((internal ref) D138.1, (internal ref)) on a head in this repo, since a fork's run gets no
     # secrets. Every other PR event and every comment starts no runner. The concurrency
     # key above repeats this clause, and desk-dispatch-selftest evaluates both on every event.
     if: >-
@@ -315,7 +316,7 @@ jobs:
       || github.event_name == 'check_suite'
       && github.event.check_suite.app.slug == 'cursor'
       || github.event_name == 'pull_request'
-      && contains(fromJSON('["dequeued", "ready_for_review", "auto_merge_disabled"]'), github.event.action)
+      && (contains(fromJSON('["dequeued", "ready_for_review", "auto_merge_disabled"]'), github.event.action) || github.event.action == 'edited' && github.event.changes.body)
       && github.event.pull_request.head.repo.full_name == github.repository)
     steps:
       # WHEN THIS JOB STARTED, for the hold the dispatcher takes on a no-op
@@ -392,7 +393,7 @@ jobs:
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version-file: .org-config-tools/.python-version
       # THE PRE-CHECK ((internal ref)): the SAME script, on the job's own
