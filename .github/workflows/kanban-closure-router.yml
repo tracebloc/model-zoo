@@ -286,7 +286,7 @@ jobs:
       # step writes the holding state and labels the card, the path every unreadable
       # mapping already takes. A failed job writes nothing, and "Item closed" sets
       # Cancelled ((internal ref)).
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'staging'
         continue-on-error: true
         with:

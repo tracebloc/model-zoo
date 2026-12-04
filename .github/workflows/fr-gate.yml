@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-gate.yml`
-# (blob df951db4ae48a25ccba3c5f3a8867fa064ce36cf) folded with the private source repo's own caller of it,
+# (blob 546ea6d94a2e97e2239e25398ea6eed9ff8ace38) folded with the private source repo's own caller of it,
 # `.github/workflows/fr-gate-caller.yml` (blob 798ba860c7bf40822ecda5ef2b803635efa1f4f7), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -219,10 +219,14 @@ jobs:
       # A RELEASE PR PASSES ON ITS LABEL ((internal ref) D127): `release:approved`, last applied by a login
       # (internal ref)'s `.github/release-approvers` names at the merge base, to this very head. Read as
       # the release lane reads it ((internal ref) hotfix-design-rules.mjs `labelOnHead`): (internal ref)'s
-      # own `releaseApproval` and `readApproval`, from the MERGE BASE's scripts/, so a release PR cannot
-      # rewrite its judge, and a push after the label voids it.
+      # own `releaseApproval` and `readApproval`, so a release PR cannot rewrite its judge, and a push
+      # after the label voids it. The judge's scripts/ come from the newest commit the head shares with
+      # staging when main's merge base is its ancestor, else from the merge base: a release is cut on what
+      # staging serves, so it is judged by the rules it ships with, code the train merged and the PR
+      # cannot have written. The approvers are still read at the merge base.
       # AND ONLY AS A PROMOTION OF WHAT STAGING SERVES (D152): the head is one commit whose one parent is
-      # the commit its `Staging-served:` trailer names (`recordedStaging`), main's tip is in that commit,
+      # the commit its `Staging-served:` trailer names (`recordedStaging`), main's tip changes no file that
+      # commit lacks (`prodContentMissing`, the press's own rule: a train merge on main carries none),
       # and staging still serves it (`fetchStagingServed`, `stillServed`, read on every run). Any other
       # shape, or a no, is a refusal (exit 1); anything unreadable is "cannot tell" (exit 3).
       # TODO(the private source repo): the label counts only once the view's copy is saved (D154).
@@ -250,18 +254,24 @@ jobs:
           }
           git fetch --quiet --no-tags origin "+refs/heads/main:refs/remotes/origin/main" || cannot_tell "main cannot be fetched"
           base=$(git merge-base origin/main "$HEAD_SHA") || cannot_tell "the merge base of $HEAD_SHA and main cannot be read"
+          rules="$base"
+          if git fetch --quiet --no-tags origin "+refs/heads/staging:refs/remotes/origin/staging"; then
+            shared=$(git merge-base origin/staging "$HEAD_SHA" || true)
+            if [ -n "$shared" ] && git merge-base --is-ancestor "$base" "$shared"; then rules="$shared"; fi
+          fi
+          echo "FR gate: the release judge is frontend-app's scripts/ at $rules (merge base $base)"
           code=$(mktemp -d) || cannot_tell "no temporary directory"
-          git archive "$base" scripts | tar -x -C "$code" || cannot_tell "scripts/ cannot be read at the merge base $base"
+          git archive "$rules" scripts | tar -x -C "$code" || cannot_tell "scripts/ cannot be read at $rules"
           judge=$(mktemp -d)/judge.mjs || cannot_tell "no temporary directory"
           cat > "$judge" <<'JS'
           import { execFileSync } from 'node:child_process'
           import { join } from 'node:path'
           import { pathToFileURL } from 'node:url'
-          const [code, root, base, head, repo, pr, headRef] = process.argv.slice(2)
+          const [code, root, base, head, repo, pr, headRef, rules] = process.argv.slice(2)
           const say = (word, why) => { console.log(`${word}\t${String(why).replace(/\s+/g, ' ')}`); process.exit(0) }
           const load = async (file) => {
             try { return await import(pathToFileURL(join(code, 'scripts', file)).href) } catch (err) {
-              say('unknown', `frontend-app's scripts/${file} cannot be loaded at the merge base (${err.message})`)
+              say('unknown', `frontend-app's scripts/${file} cannot be loaded at ${rules} (${err.message})`)
             }
           }
           const gate = await load('release-gate.mjs')
@@ -270,8 +280,9 @@ jobs:
             [gate, 'release-gate.mjs', 'onlyWaits', 'function'], [gate, 'release-gate.mjs', 'RELEASE_LABEL', 'string'],
             [gate, 'release-gate.mjs', 'recordedStaging', 'function'], [gate, 'release-gate.mjs', 'fetchStagingServed', 'function'],
             [gate, 'release-gate.mjs', 'stillServed', 'function'],
+            [gate, 'release-gate.mjs', 'prodContentMissing', 'function'],
             [approval, 'label-approval.mjs', 'readApproval', 'function']]) {
-            if (typeof mod[name] !== type) say('unknown', `frontend-app's scripts/${file} exports no \`${name}\` at the merge base`)
+            if (typeof mod[name] !== type) say('unknown', `frontend-app's scripts/${file} exports no \`${name}\` at ${rules}`)
           }
           const label = gate.RELEASE_LABEL
           let verdict
@@ -298,15 +309,19 @@ jobs:
           if (parents.length !== 1 || parents[0] !== staging) {
             say('refuse', `the head ${head} sits on ${parents.join(' and ') || 'no commit'}, not on ${staging}, the commit staging served: a release is one commit on staging's served commit`)
           }
-          let inServed
+          let tip, missing
           try {
-            execFileSync('git', ['merge-base', '--is-ancestor', 'origin/main', staging], { cwd: root, stdio: 'ignore' })
-            inServed = true
-          } catch (err) {
-            if (err.status !== 1) say('unknown', `whether main's tip is in ${staging} cannot be read from git (${err.message})`)
-            inServed = false
+            tip = execFileSync('git', ['rev-parse', '--verify', 'origin/main^{commit}'], { cwd: root, encoding: 'utf8' }).trim()
+            missing = gate.prodContentMissing({ root, tip, staging })
+          } catch (err) { say('unknown', `whether main's tip changes a file ${staging} lacks cannot be read (${err.message})`) }
+          if (missing === null) say('unknown', `whether main's tip ${tip} changes a file ${staging}, the commit staging served, lacks cannot be read from git`)
+          if (!Array.isArray(missing) || !missing.every((p) => typeof p === 'string')) {
+            say('unknown', `\`prodContentMissing\` answered in a shape this gate does not read`)
           }
-          if (!inServed) say('refuse', `main has commits ${staging}, the commit staging served, lacks, so the merge would ship a tree nobody walked`)
+          if (missing.length > 0) {
+            const named = missing.slice(0, 10).join(', ') + (missing.length > 10 ? `, and ${missing.length - 10} more` : '')
+            say('refuse', `main has commits ${staging}, the commit staging served, lacks, and they change ${named}, so the merge would ship a tree nobody walked`)
+          }
           let now
           try { now = gate.stillServed({ served: await gate.fetchStagingServed(), staging }) } catch (err) {
             say('unknown', `whether staging still serves ${staging} cannot be read (${err.message})`)
@@ -317,7 +332,7 @@ jobs:
           if (now.serves !== true) say(gate.onlyWaits({ approved: false, reason: String(now.reason) }) ? 'refuse' : 'unknown', now.reason)
           say('pass', `a frontend-app release PR of ${staging}, which staging serves, released by ${verdict.by} (\`${label}\` applied to this head)`)
           JS
-          verdict=$(node "$judge" "$code" "$PWD" "$base" "$HEAD_SHA" "$REPO_FULL" "$PR_NUMBER" "$HEAD_REF") || verdict=""
+          verdict=$(node "$judge" "$code" "$PWD" "$base" "$HEAD_SHA" "$REPO_FULL" "$PR_NUMBER" "$HEAD_REF" "$rules") || verdict=""
           case "$verdict" in
             pass$'\t'*)
               echo "release=pass" >> "$GITHUB_OUTPUT"
