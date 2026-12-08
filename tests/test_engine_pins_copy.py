@@ -45,6 +45,17 @@ def test_the_copy_is_not_empty():
     assert _pins(REPO_ROOT / sync.COPY), f"{sync.COPY} pins nothing, so it would agree with any mirror"
 
 
+def test_EVERY_DUMP_INVALIDATING_PIN_IS_STILL_IN_EVERY_MIRROR():
+    """Deleting a mirror's line must not pass: the loop below only walks lines a mirror still has."""
+    copy = _pins(REPO_ROOT / sync.COPY)
+    problems = []
+    for mirror in sync.MIRRORS:
+        have = _pins(REPO_ROOT / mirror)
+        problems += [f"{mirror}: no exact pin for {pkg}" for pkg in sorted(sync._REQUIRED_PINS)
+                     if pkg in copy and pkg not in have]
+    assert not problems, "\n  ".join(["a mirror dropped a pin the engine holds at the pinned commit:", *problems])
+
+
 def test_EVERY_MIRROR_PIN_EQUALS_THE_ENGINE_AT_THE_PIN():
     copy = _pins(REPO_ROOT / sync.COPY)
     problems = []
