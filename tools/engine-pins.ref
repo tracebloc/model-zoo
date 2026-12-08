@@ -1,0 +1,3 @@
+# The tracebloc-engine commit tools/engine-pins.txt is vendored from. Moved only by the
+# scheduled engine-pins bump (or tools/sync_engine_pins.py by hand); read by its --print-pin.
+bd9361ea507fdcfacc061b6801b5c4b310db9373
