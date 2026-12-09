@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/naming-guard.yml`
-# (blob eb0e256eb394bf763902dee101348d24162ec288) folded with the private source repo's own caller of it,
+# (blob 77924ad2a14ee3b88e6e37860ef73ce7cc7b097e) folded with the private source repo's own caller of it,
 # job `naming` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 916e70428b7ecbaf72722e1d914397f1832885a1 of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -150,7 +150,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: tools-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -161,7 +161,7 @@ jobs:
         id: tools-token-try2
         if: steps.tools-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -171,7 +171,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: tools-token
         if: steps.tools-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
