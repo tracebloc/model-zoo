@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/desk-verdict-footer.yml`
-# (blob 62856bbb2c8bdb54f774c4d0511d56841e2b9292) folded with the private source repo's own caller of it,
+# (blob e51eb76f91bf30c9a55d5d88a26fbd4c811ba49c) folded with the private source repo's own caller of it,
 # `.github/workflows/desk-verdict-footer-caller.yml` (blob 83b146e5e6e5f4bc2320aad39bfc0d2974e3f140), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -417,7 +417,7 @@ jobs:
       # that was due and cannot be made must not read as a pass, and the check step fails closed on it too.
       # Three attempts, each run only after the one before failed: the action
       # retries HTTP 5xx only. mint-scope.py holds the rule.
-      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due)
+      - name: Mint a write token for the `user-facing` label (only when a write is due)
         id: label-token-try1
         if: ${{ !cancelled() && false && github.event_name != 'merge_group' && steps.note-probe.outputs.write != 'no' }}
         continue-on-error: true
@@ -429,7 +429,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
           permission-pull-requests: write
-      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due), retry 1
+      - name: Mint a write token for the `user-facing` label (only when a write is due), retry 1
         id: label-token-try2
         if: ${{ !cancelled() && steps.label-token-try1.outcome == 'failure' }}
         continue-on-error: true
@@ -441,7 +441,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
           permission-pull-requests: write
-      - name: Mint a write token for the `user-facing` and `needs-human` labels (only when a write is due), retry 2
+      - name: Mint a write token for the `user-facing` label (only when a write is due), retry 2
         id: label-token
         if: ${{ !cancelled() && steps.label-token-try2.outcome == 'failure' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
