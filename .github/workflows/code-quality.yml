@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/code-quality.yml`
-# (blob 840e6ba467fb65be35dff5966fabc52ecaccc758) folded with the private source repo's own caller of it,
+# (blob 2c94baa4af2b361f116da408660b584e989df764) folded with the private source repo's own caller of it,
 # job `quality` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 784eceb2bec4993728e09adfc56d990878075adf of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -79,8 +79,8 @@ name: Code quality
 #                gate (on by default, whole-tree), the runtime-pin gate (check 8b
 #                of the pipeline contract, (internal ref); armed by the inventory
 #                floor), ruff (opt in with `python: true`), shellcheck (opt in with
-#                `shell: true`) and black --check or ruff format --check (opt in
-#                with `format: true`, tool picked by `formatter`). Each half runs
+#                `shell: true`) and ruff format --check (opt in with
+#                `format: true`). Each half runs
 #                under `!cancelled()`, so a ruff failure never hides what
 #                shellcheck found; that job's own header says how.
 #   gitleaks + house-rules + action-pins
@@ -173,7 +173,7 @@ jobs:
   #
   # AND, IN THE SAME JOB, the runtime-pin gate (armed by the inventory floor), ruff
   # (`python: true`), shellcheck (`shell: true`) and the format check (`format: true`;
-  # black or ruff format per `formatter`), the last three diff-scoped so adopting one
+  # ruff format), the last three diff-scoped so adopting one
   # demands no repo-wide cleanup. ONE JOB FOR THE CONTEXTS NO BRANCH REQUIRES
   # ((internal ref) D6 lever 2, OQ9; runtime-pins, ruff and shellcheck since Lean CI L3,
   # (internal ref)): a job bills a rounded-up minute, and these were
@@ -196,7 +196,7 @@ jobs:
     # `ubuntu-slim`: every half ran there before its merge (format lifted
     # 2026-09-17 with setup-python + pip measured on slim; early-close and
     # runtime-pins always ran there; ruff and shellcheck ran there in their own jobs).
-    # A PR's run is seconds a half (black n=8 measured 4-13 s, ruff fleet median 10 s).
+    # A PR's run is seconds a half (ruff fleet median 10 s).
     # 14, over the 10-minute slim line and under the 15-minute cap, is the shellcheck
     # half's all-files dispatch over a whole repo; scripts/runner-tier.py holds the reason.
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
@@ -561,7 +561,7 @@ jobs:
         with:
           python-version-file: .org-config-tools/.python-version
 
-      # Black and ruff walk the directory, not the git index, so the tools checkout
+      # Ruff walks the directory, not the git index, so the tools checkout
       # would be judged under the caller's formatter or linter. Removed, not excluded (`--exclude`
       # overrides the caller's excludes), after setup-python reads its `.python-version`.
       - name: Drop the shared checker before the formatter walks the tree
@@ -795,50 +795,44 @@ jobs:
 
       - name: Validate the formatter input
         # The comparison is in bash: a workflow `==`/`!=` ignores case, so `Ruff` would
-        # skip this step while the installer's `case` rejects it.
+        # skip this step while a looser check accepts it. `formatter` and `black-version`
+        # are deprecated: the version only warns, a `black` formatter fails
+        # closed, because the tool a caller asked for does not exist any more.
         if: ${{ !cancelled() && steps.gates.outputs.format == 'true' }}
         env:
-          FORMATTER: ${{ 'black' }}
+          FORMATTER: ${{ 'ruff' }}
+          BLACK_VERSION: ${{ '' }}
         run: |
           set -euo pipefail
+          if [ -n "$BLACK_VERSION" ]; then
+            echo "::warning::black-version '$BLACK_VERSION' is ignored: black is retired and ruff format is the only formatter. Remove the input."
+          fi
           case "$FORMATTER" in
-            black|ruff) ;;
+            ruff) ;;
+            black)
+              echo "::error::formatter 'black' is retired: ruff format is the only formatter, so this job will not run another tool than the one asked for. Remove the formatter input (ruff is the default) and reformat with ruff - failing closed."
+              exit 1 ;;
             *)
-              echo "::error::formatter '$FORMATTER' is neither black nor ruff - failing closed."
+              echo "::error::formatter '$FORMATTER' is not ruff - failing closed."
               exit 1 ;;
           esac
 
-      - name: Install the formatter
+      - name: Install ruff for the format check
         if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
         env:
-          FORMATTER: ${{ 'black' }}
-          BLACK_VERSION: ${{ '26.10.1' }}
           RUFF_VERSION: ${{ '0.16.0' }}
         run: |
           set -euo pipefail
-          case "$FORMATTER" in
-            black) ;;
-            ruff)
-              # ruff-version is lint-pins.yml's ruff, the same pin the ruff half runs.
-              python -m pip install --disable-pip-version-check "ruff==$RUFF_VERSION"
-              ruff --version
-              exit 0 ;;
-            *)
-              echo "::error::formatter '$FORMATTER' is neither black nor ruff - failing closed."
-              exit 1 ;;
-          esac
-          # `black-version` still decides the style, so the runner move changes
-          # no caller's verdict -- which matters more here than for ruff, since
-          # a black version that does not match the tree reports every file as
-          # unformatted (see the input's own description).
-          python -m pip install --disable-pip-version-check "black==$BLACK_VERSION"
-          black --version
+          # ruff-version is lint-pins.yml's ruff, the same pin the ruff half runs.
+          python -m pip install --disable-pip-version-check "ruff==$RUFF_VERSION"
+          ruff --version
 
       - name: ruff format --check
-        if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && 'black' == 'ruff' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
+        if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
         env:
           MODE: ${{ steps.files.outputs.mode }}
-          # The same additive soft-fail as black's step below.
+          # Additive soft-fail: format is advisory when EITHER the global `soft-fail` OR
+          # `format-soft-fail` is set -- an OR, not the authoritative override action-pins uses.
           SOFT_FAIL: ${{ (false || false) && 'true' || 'false' }}
         run: |
           set -uo pipefail
@@ -847,18 +841,22 @@ jobs:
           # what contributors run locally. --no-cache: nothing to reuse here.
           RC=0
           if [ "$MODE" = "all" ]; then
-            ruff format --check --no-cache . > /tmp/ruff-format.out 2>&1 || RC=$?
+            ruff format --check --no-cache --output-format concise . > /tmp/ruff-format.out 2>&1 || RC=$?
           else
             # NUL-delimited: paths with spaces must survive. --force-exclude keeps
             # the repo's excludes on explicitly passed paths.
             tr '\n' '\0' < /tmp/fmt-files.txt | xargs -0 --no-run-if-empty \
-              ruff format --check --no-cache --force-exclude > /tmp/ruff-format.out 2>&1 || RC=$?
+              ruff format --check --no-cache --force-exclude --output-format concise > /tmp/ruff-format.out 2>&1 || RC=$?
           fi
 
-          COUNT=$(grep -c '^Would reformat' /tmp/ruff-format.out || true)
-          # An ERROR is not a formatting verdict: a file ruff cannot parse prints
-          # `error:` while the reformat count stays 0 (the (internal ref) conflation).
-          ERRS=$(grep -cE '^error' /tmp/ruff-format.out || true)
+          # `--output-format concise` prints one `path:line:col: <rule>: <message>` line per
+          # finding, `unformatted` for a file to reformat; ruff 0.16 prints no `Would reformat`
+          # line in any format, so a count of that prefix reads every finding as none.
+          COUNT=$(grep -cE '^Would reformat|: unformatted: ' /tmp/ruff-format.out || true)
+          # An ERROR is not a formatting verdict: a file ruff cannot parse is an
+          # `invalid-syntax` line (any rule but `unformatted`), or `error:`, while the
+          # reformat count stays 0 (the (internal ref) conflation).
+          ERRS=$({ grep -E '^error|^.+:[0-9]+:[0-9]+: [a-z0-9-]+: ' /tmp/ruff-format.out || true; } | grep -vc ': unformatted: ' || true)
 
           {
             echo "### format (ruff ${{ '0.16.0' }})"
@@ -880,7 +878,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           # Decide from ruff's OUTPUT, not its exit code: under xargs GNU xargs
-          # remaps any child status in 1-125 to 123, as for black below.
+          # remaps any child status in 1-125 to 123.
           if [ "${ERRS:-0}" -gt 0 ]; then
             echo "::error::ruff could not process ${ERRS} file(s) - failing closed (not a formatting verdict)."
             cat /tmp/ruff-format.out
@@ -897,78 +895,6 @@ jobs:
           if [ "$RC" != "0" ]; then
             echo "::error::ruff format exited $RC but reported no findings - failing closed."
             cat /tmp/ruff-format.out
-            exit 1
-          fi
-          exit 0
-
-      - name: black --check
-        if: ${{ !cancelled() && steps.gates.outputs.format == 'true' && 'black' == 'black' && (steps.files.outputs.mode == 'all' || steps.files.outputs.count != '0') }}
-        env:
-          MODE: ${{ steps.files.outputs.mode }}
-          # Additive soft-fail, per this input's contract: format is advisory
-          # when EITHER the global `soft-fail` OR `format-soft-fail` is set --
-          # an OR, not the authoritative override action-pins uses. Dropping the
-          # OR flipped every `soft-fail: true` caller to a hard gate (Bugbot on (internal ref)).
-          SOFT_FAIL: ${{ (false || false) && 'true' || 'false' }}
-        run: |
-          set -uo pipefail
-          # No --isolated: black must read the repo's own [tool.black]
-          # (line-length, target-version, exclude) or its verdict would differ
-          # from what contributors run locally.
-          RC=0
-          if [ "$MODE" = "all" ]; then
-            black --check . > /tmp/black.out 2>&1 || RC=$?
-          else
-            # NUL-delimited: paths with spaces must survive.
-            tr '\n' '\0' < /tmp/fmt-files.txt | xargs -0 --no-run-if-empty \
-              black --check > /tmp/black.out 2>&1 || RC=$?
-          fi
-
-          COUNT=$(grep -c '^would reformat' /tmp/black.out || true)
-          # An ERROR is not a formatting verdict: a black that cannot parse the
-          # tree prints these while the reformat count stays 0 -- the conflation
-          # that produced a false "0 files need formatting" ((internal ref)).
-          ERRS=$(grep -cE '^error:|would fail to reformat' /tmp/black.out || true)
-
-          {
-            echo "### format (black ${{ '26.10.1' }})"
-            echo ""
-            if [ "${ERRS:-0}" -gt 0 ]; then
-              echo "black could not process ${ERRS} file(s) -- this is an error, not a formatting verdict."
-            elif [ "${COUNT:-0}" -gt 0 ]; then
-              echo "${COUNT} file(s) need reformatting. Run \`black <file>\` (or \`pre-commit run black\`)."
-            else
-              echo "No formatting changes needed."
-            fi
-            if [ "$RC" != "0" ]; then
-              echo ""
-              echo '```'
-              head -50 /tmp/black.out
-              echo '```'
-            fi
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          # Decide from black's OUTPUT, not from its exit code: in diff mode black
-          # runs under xargs, and GNU xargs remaps any child status in 1-125 to
-          # 123, so black's "would reformat" (1) is indistinguishable from an
-          # internal error (Bugbot on (internal ref)). Errors first, so a real
-          # error is never masked by a reformat finding.
-          if [ "${ERRS:-0}" -gt 0 ]; then
-            echo "::error::black could not process ${ERRS} file(s) - failing closed (not a formatting verdict)."
-            cat /tmp/black.out
-            exit 1
-          fi
-          if [ "${COUNT:-0}" -gt 0 ]; then
-            if [ "$SOFT_FAIL" = "true" ]; then
-              echo "soft-fail is on - reporting ${COUNT} unformatted file(s), not failing this job."
-              exit 0
-            fi
-            exit 1
-          fi
-          if [ "$RC" != "0" ]; then
-            echo "::error::black exited $RC but reported no findings - failing closed."
-            cat /tmp/black.out
             exit 1
           fi
           exit 0
