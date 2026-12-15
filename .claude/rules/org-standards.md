@@ -55,7 +55,7 @@ A digest, one line per rule, of the binding org-standards.md. Read its section b
 - Every ticket has a `Status`, new ones `Backlog`; a `work-type:bug` goes straight to `Ready`.
 - `off-board` is only for an issue that is a ledger or a bot's record.
 - Take from `Ready` first; a `Backlog` pull is normal: say what you take.
-- No dev-side review; a risk class is reviewed on its PR (D9); a green snapshot, else a pass or `/fr-pass`, moves a card to `Ready for prod`; self-signoff counts.
+- No dev-side review; a risk class is reviewed on its PR (D9); a rule pass, the journey door (D120), else a person's pass or `/fr-pass`, moves a card to `Ready for prod`; self-signoff counts.
 - `fr-gate` blocks: fix the board or the work; exit 3: re-run it. `skip-fr-gate` is for emergencies.
 
 ### Releases & publishing
