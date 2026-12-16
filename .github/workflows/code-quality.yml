@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/code-quality.yml`
-# (blob 2c94baa4af2b361f116da408660b584e989df764) folded with the private source repo's own caller of it,
+# (blob 2d3f61db2e668bbd70ea138d2c0eef49fc5a657c) folded with the private source repo's own caller of it,
 # job `quality` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 784eceb2bec4993728e09adfc56d990878075adf of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -795,18 +795,14 @@ jobs:
 
       - name: Validate the formatter input
         # The comparison is in bash: a workflow `==`/`!=` ignores case, so `Ruff` would
-        # skip this step while a looser check accepts it. `formatter` and `black-version`
-        # are deprecated: the version only warns, a `black` formatter fails
-        # closed, because the tool a caller asked for does not exist any more.
+        # skip this step while a looser check accepts it. `formatter` is deprecated: a
+        # `black` formatter fails closed, because the tool a caller asked for does not
+        # exist any more.
         if: ${{ !cancelled() && steps.gates.outputs.format == 'true' }}
         env:
           FORMATTER: ${{ 'ruff' }}
-          BLACK_VERSION: ${{ '' }}
         run: |
           set -euo pipefail
-          if [ -n "$BLACK_VERSION" ]; then
-            echo "::warning::black-version '$BLACK_VERSION' is ignored: black is retired and ruff format is the only formatter. Remove the input."
-          fi
           case "$FORMATTER" in
             ruff) ;;
             black)
