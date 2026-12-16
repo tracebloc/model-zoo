@@ -11,7 +11,7 @@ regenerated.
 
 THERE IS MORE THAN ONE MIRROR, and this tool takes whichever one it is handed.
 `tools/requirements-engine-pin.txt` is the prep/verify environment;
-`.github/requirements/pytorch.txt` is the environment ci.yml's required
+`.github/requirements/pytorch.txt` is the environment tests.yml's
 `test-pytorch` job installs, and it carries the same rule in its own header
 ("never ahead of them"). The workflow calls this script once per mirror, so
 the failure output below names the file it was given rather than assuming the
