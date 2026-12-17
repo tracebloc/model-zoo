@@ -15,8 +15,8 @@ tests/test_engine_pins_copy.py, and a scheduled bot run in a private repo moves 
 change. That pull request is where the mirrors, and the weight dumps, adopt the engine's
 bump: its offline test is red until they do.
 
-WHAT IS VENDORED. The engine's sources are derived exactly as check_engine_pin_drift.py
-derives them (the same globs, coverage rule and conflict refusal: one definition, imported),
+WHAT IS VENDORED. The engine's pin is read exactly as check_engine_pin_drift.py reads it
+(its `locks/*.txt`, public versions, refusing locks that disagree: one definition, imported),
 and only the packages that rule compares are kept: every exact pin either mirror carries,
 plus the dump-invalidating ones. A package no mirror lists cannot change a verdict here.
 
@@ -102,21 +102,26 @@ def fetch_engine(pin: str, dest: Path, token: str) -> None:
 
 def engine_pins(engine_root: Path, root: Path = ROOT) -> dict[str, str]:
     """The engine's exact pins of the packages the drift guard compares, read the drift
-    tool's way: derived sources, coverage proved, a disagreement between sources refused."""
-    relevant: set[str] = set(_REQUIRED_PINS)
+    tool's way: its locks, public versions, a disagreement between locks refused."""
+    relevant: set[str] = {drift._norm(p) for p in _REQUIRED_PINS}
     for mirror in MIRRORS:
         try:
             relevant |= set(drift._exact_pins(root / mirror))
         except OSError as exc:
             raise SyncError(f"{mirror} cannot be read ({exc.strerror})") from exc
     try:
-        candidates = drift._candidates_under(engine_root)
-        drift.assert_engine_pin_coverage(candidates)
-        sources = [str(engine_root / rel) for rel in drift.derive_engine_sources(candidates)]
-        merged = drift._merge_engine_sources(sources, relevant)
+        seen = drift.lock_versions(drift.read_locks(engine_root), relevant)
     except drift.EnginePinError as exc:
         raise SyncError(str(exc)) from exc
-    return {pkg: ver for pkg, ver in merged.items() if pkg in relevant}
+    pins: dict[str, str] = {}
+    for pkg, versions in sorted(seen.items()):
+        if len(versions) > 1:
+            raise SyncError(
+                f"the engine's locks disagree on the public version of {pkg}: "
+                + "; ".join(f"{v} in {', '.join(files)}" for v, files in sorted(versions.items()))
+            )
+        (pins[pkg],) = versions
+    return pins
 
 
 def render(pin: str, pins: dict[str, str]) -> str:
