@@ -1,8 +1,8 @@
 # mutates: tools/sync_engine_pins.py
 """tools/sync_engine_pins.py against a synthetic engine and a scratch copy of this repo.
 
-The engine fixture is the drift guard's own (`_write_engine_pin`): the real candidate names,
-the CPU/GPU split, one version per package. The scratch repo carries the REAL mirrors, so the
+The engine fixture is the drift guard's own (`_write_engine_pin`): the real lock names,
+the CPU/GPU local versions, one public version per package. The scratch repo carries the REAL mirrors, so the
 packages vendored are the ones this repo compares. The `test_row_*` tests are mutation rows,
 run weekly (.github/mutation-coverage.yml); the rest run on every pull request.
 """
@@ -85,20 +85,17 @@ def test_fetch_lists_each_glob_directory_at_the_pin_and_fetches_only_matches(tmp
     def fake_get(url, token, raw):
         calls.append((url, raw))
         assert token == "tok"
-        if url.endswith(f"/contents/?ref={PIN}"):
-            return json.dumps([{"type": "file", "name": "Dockerfile.base.cpu"},
+        if url.endswith(f"/contents/locks?ref={PIN}"):
+            return json.dumps([{"type": "file", "name": "cv-gpu.txt"},
                                {"type": "file", "name": "README.md"},
-                               {"type": "dir", "name": "use_cases"}]).encode()
-        if url.endswith(f"/contents/use_cases?ref={PIN}"):
-            return json.dumps([{"type": "file", "name": "requirements.txt"},
-                               {"type": "file", "name": "train.py"}]).encode()
+                               {"type": "dir", "name": "sub"}]).encode()
         return b"torch==1.0.0\n"
 
     monkeypatch.setattr(sync, "_get", fake_get)
     sync.fetch_engine(PIN, tmp_path, "tok")
     fetched = sorted(u.split("/contents/")[1] for u, raw in calls if raw)
-    assert fetched == [f"Dockerfile.base.cpu?ref={PIN}", f"use_cases/requirements.txt?ref={PIN}"]
-    assert (tmp_path / "use_cases" / "requirements.txt").read_text() == "torch==1.0.0\n"
+    assert fetched == [f"locks/cv-gpu.txt?ref={PIN}"]
+    assert (tmp_path / "locks" / "cv-gpu.txt").read_text() == "torch==1.0.0\n"
 
 
 def test_an_empty_token_cannot_tell(repo, monkeypatch, capsys):
@@ -116,15 +113,15 @@ def test_row_an_engine_torch_bump_makes_the_copy_stale_and_the_write_moves_it(re
     pins = _mirror_pins()
     pins["torch"] = "99.0.0"
     _write_engine_pin(bumped, pins)
-    assert "torch==99.0.0" in (bumped / "use_cases" / "requirements_cuda.txt").read_text()
+    assert "torch==99.0.0" in (bumped / "locks" / "torch-cpu.txt").read_text()
     assert _run(repo, "--check", "--engine-root", str(bumped)) == 1
     assert _run(repo, "--engine-root", str(bumped)) == 0
     assert "torch==99.0.0" in (repo / sync.COPY).read_text()
 
 
-def test_row_engine_sources_that_disagree_cannot_tell(repo, engine, capsys):
+def test_row_engine_locks_that_disagree_cannot_tell(repo, engine, capsys):
     assert _run(repo, "--check", "--engine-root", str(engine)) in (0, 1)
-    req = engine / "use_cases" / "requirements_cuda.txt"
+    req = engine / "locks" / "cv-gpu.txt"
     req.write_text(req.read_text().replace("torch==", "torch==0.0.1-", 1))
     assert "torch==0.0.1-" in req.read_text()
     assert _run(repo, "--engine-root", str(engine)) == 2
@@ -147,10 +144,10 @@ def test_row_a_hand_edited_copy_is_stale(repo, engine):
     assert _run(repo, "--check", "--engine-root", str(engine)) == 1
 
 
-def test_row_an_engine_missing_a_glob_family_cannot_tell(repo, engine, capsys):
+def test_row_an_engine_without_locks_cannot_tell(repo, engine, capsys):
     assert _run(repo, "--check", "--engine-root", str(engine)) == 1  # no copy written yet: stale
-    for f in engine.glob("Dockerfile.base.*"):
+    for f in engine.glob("locks/*.txt"):
         f.unlink()
-    assert not list(engine.glob("Dockerfile.base.*"))
+    assert not list(engine.glob("locks/*.txt"))
     assert _run(repo, "--check", "--engine-root", str(engine)) == 2
     assert "matched NO file" in capsys.readouterr().err
