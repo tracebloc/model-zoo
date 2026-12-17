@@ -534,10 +534,9 @@ def _run_checker(
     (internal ref); it is a keyword so every pre-existing caller keeps
     exercising the no-evidence path, which is what push/schedule runs get.
 
-    `--engine-root`, matching what the workflow now passes (internal ref), so
-    these tests exercise the derivation rather than a hand-listed pair that CI
-    no longer uses. The explicit `--engine` interface is still supported and is
-    covered directly in LEG 5.
+    `--engine-root`, matching what the workflow passes (internal ref), so these
+    tests read the engine's `locks/*.txt` the way CI does. LEG 5 covers the
+    lock rules directly.
     """
     return subprocess.run(
         [
@@ -1099,7 +1098,7 @@ def _aligned_pins() -> dict[str, str]:
 
 #: Every state the guard can meet, and the verdict the log must give each
 #: mirror in it: agreement, the engine moving, a PR moving one mirror, the
-#: engine's own sources disagreeing (exit 2), and the checker crashing.
+#: engine's own locks disagreeing (exit 1, DRIFT), and the checker crashing.
 _SCENARIOS = {
     "aligned": {TOOLS_MIRROR: "OK", CI_MIRROR: "OK"},
     "engine-moved": {TOOLS_MIRROR: "DRIFT", CI_MIRROR: "DRIFT"},
