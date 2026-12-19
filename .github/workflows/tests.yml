@@ -1,0 +1,95 @@
+name: Tests
+
+# THE REPO'S ONE TEST WORKFLOW. Its `Unit tests` job is the one unit-suite check every
+# train repo posts, under that name. It needs the three framework suites below and is
+# green only when each of them succeeded.
+#
+# `pytest tests/` in each framework's environment: each guard's behaviour tests and every
+# template's contract tests. The template upload, schema and category checks stay in
+# ci.yml beside lint, behind `ci-gate`.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  # `develop` only: staging and main receive the release train's merge commits, whose
+  # tree a develop push run already tested.
+  push:
+    branches: [develop]
+
+# One run per PR head: a push supersedes the run on the commit it replaced. A push run is
+# keyed by its commit, so it is never cancelled and never replaced.
+concurrency:
+  group: tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # `pytest tests/` deselects the mutation rows (tests/mutation_selection.py), so
+  # these three jobs run each guard's behaviour tests and not its rows. The rows
+  # run weekly, through `make mutation-nightly` in mutation-nightly.yml.
+  test-pytorch:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/requirements/pytorch.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
+      - run: pytest tests/ -v
+
+  test-sklearn:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/requirements/sklearn.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/sklearn.txt
+      - run: pytest tests/ -v
+
+  test-survival:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/requirements/survival.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/survival.txt
+      # Why MODEL_ZOO_FRAMEWORKS is set: see FRAMEWORKS_ENV in tests/test_model_contract.py.
+      - run: pytest tests/ -v
+        env:
+          MODEL_ZOO_FRAMEWORKS: lifelines,scikit_survival
+
+  # The one unit-suite check. `always()` so it reports when a suite failed or was
+  # cancelled: a skipped check reads as passing. Green only when every suite succeeded.
+  unit-tests:
+    name: Unit tests
+    needs: [test-pytorch, test-sklearn, test-survival]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      # `always()` again: under the job's `always()` a default step skips on a cancel and
+      # the job would end green. A cancel ends a need `cancelled`, which is red here.
+      - name: Every framework suite passed
+        if: ${{ always() }}
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "suites: $RESULTS"
+          [ -n "${RESULTS// /}" ] || { echo "::error::no suite to judge"; exit 1; }
+          for result in $RESULTS; do
+            [ "$result" = success ] || { echo "::error::a suite ended '$result'"; exit 1; }
+          done

@@ -42,51 +42,6 @@ jobs:
       # they still run on every pull request.
       - run: make test-hooks
 
-  # `pytest tests/` deselects the mutation rows (tests/mutation_selection.py), so
-  # these three jobs run each guard's behaviour tests and not its rows. The rows
-  # run weekly, through `make mutation-nightly` in mutation-nightly.yml.
-  test-pytorch:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/pytorch.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
-      - run: pytest tests/ -v
-
-  test-sklearn:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/sklearn.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/sklearn.txt
-      - run: pytest tests/ -v
-
-  test-survival:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/survival.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/survival.txt
-      # Why MODEL_ZOO_FRAMEWORKS is set: see FRAMEWORKS_ENV in tests/test_model_contract.py.
-      - run: pytest tests/ -v
-        env:
-          MODEL_ZOO_FRAMEWORKS: lifelines,scikit_survival
-
   # ── Every template uploads the way a user uploads it from a clone ──
   #
   # tests/test_sdk_upload_from_clone.py runs the released SDK's local upload
@@ -383,7 +338,7 @@ jobs:
   # skipped check reads as passing. The judge is org-config's template, unchanged
   # (the audit compares its steps); a need that gains an `if:` skips on purpose.
   ci-gate:
-    needs: [ruff, test-pytorch, test-sklearn, test-survival, sdk-upload, ingest-schema-guard, category-contract, push-verdict]
+    needs: [ruff, sdk-upload, ingest-schema-guard, category-contract, push-verdict]
     if: always()
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5
