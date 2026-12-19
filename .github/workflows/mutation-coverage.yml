@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/mutation-coverage.yml`
-# (blob 5995e11ccbee80fc71b343a31f80ecab4b9eb086) folded with the private source repo's own caller of it,
+# (blob e3ee38f8e5ddad5072996b1db803ae0b540903ec) folded with the private source repo's own caller of it,
 # job `mutation-coverage` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob e0bb2c04363d1c511fe5d9eb01b175e57a83ffca of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -49,6 +49,10 @@
 #
 # The comments below are the reusable's own and describe the reusable; where
 # they mention `inputs.*` or callers, read them as history.
+#
+# SWAPPED: step `Check out the shared gate` of job `check` fetches with a plain `actions/checkout`.
+# The fetch-repo composite action of the private source repo (git retries, then
+# the API tarball) cannot be used from a public repo, so this copy runs without them.
 
 name: Mutation coverage
 
@@ -203,6 +207,8 @@ jobs:
           fi
           echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
           echo "tools ref: $TOOLS_REF"
+      # fetch-repo retries git on the same token, then takes the API tarball, and fails
+      # closed. Files only: no git runs in the tools tree.
       - name: Check out the shared gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
