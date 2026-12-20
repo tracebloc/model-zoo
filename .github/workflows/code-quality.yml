@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/code-quality.yml`
-# (blob f1127f11d736a97b7ded2174174e6cdbc80d2411) folded with the private source repo's own caller of it,
+# (blob e7c1b19c16f19bb42b45292585506e4e593c2a79) folded with the private source repo's own caller of it,
 # job `quality` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 784eceb2bec4993728e09adfc56d990878075adf of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
