@@ -49,7 +49,8 @@
 #
 # SWAPPED: step `Fetch the check's scripts` of job `status` fetches with a plain `actions/checkout`.
 # The fetch-repo composite action of the private source repo (git retries, then
-# the API tarball) cannot be used from a public repo, so this copy runs without them.
+# the API tarball) cannot be used from a public repo, so this copy runs without the tarball:
+# a first attempt, a 20 s wait and a second attempt after a failure.
 
 name: Merge after
 
@@ -169,6 +170,22 @@ jobs:
       # tarball, and fails closed ((internal ref)). Files only: no git runs in the tools tree.
       - name: Fetch the check's scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: fetch-the-check-s-scripts-first-attempt
+        continue-on-error: true
+        with:
+          repository: tracebloc/org-config
+          ref: ${{ 'main' }}
+          path: .org-config-tools
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Fetch the check's scripts (wait before the second attempt)
+        if: steps.fetch-the-check-s-scripts-first-attempt.outcome == 'failure'
+        run: sleep 20
+
+      - name: Fetch the check's scripts (second attempt)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.fetch-the-check-s-scripts-first-attempt.outcome == 'failure'
         with:
           repository: tracebloc/org-config
           ref: ${{ 'main' }}
