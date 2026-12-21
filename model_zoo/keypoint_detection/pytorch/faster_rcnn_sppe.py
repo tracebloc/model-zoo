@@ -77,7 +77,8 @@ framework = "pytorch"
 model_type = ""
 main_class = "FasterRCNNSPPE"
 image_size = 64
-batch_size = 128
+# Sized to train within the smallest client's memory: see tools/template_memory.py.
+batch_size = 50
 output_classes = 1
 category = "keypoint_detection"
 num_feature_points = 16
