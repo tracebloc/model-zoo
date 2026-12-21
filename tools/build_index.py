@@ -31,6 +31,8 @@ Each row::
     model_type   the declared ``model_type``, or null when the template has none.
     label        derived from the template's name (``label_for``): the stem, or
                  for a packaged template (``<name>/model.py``) its directory.
+                 Unique within a task: where two names give one label, each
+                 carries its library (``distinct_labels``).
     batch        the module-level ``batch_size`` literal, read by AST.
     forecast_window
                  time_series_forecasting only: ``{"sequence_length": N,
@@ -283,6 +285,39 @@ LABEL_WORDS = {
 LABEL_NAMES = {
     "qwen2_5_0_5b": "Qwen2.5 0.5B",
 }
+
+
+#: How a label names a template's library when its name alone is not unique in
+#: its task (``distinct_labels``). One entry per framework the zoo knows.
+FRAMEWORK_LABELS = {
+    "pytorch": "PyTorch",
+    "sklearn": "scikit-learn",
+    "lifelines": "lifelines",
+    "scikit_survival": "scikit-survival",
+}
+
+
+def distinct_labels(rows: list[dict]) -> None:
+    """Make every label unique within its task, in place: rows of one task whose
+    names give one label each add their library, ``Cox PH (lifelines)``. A picker
+    lists one task, so two equal labels there cannot be told apart. Raises
+    ValueError when the library does not separate them either."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        groups.setdefault((row["category"], row["label"]), []).append(row)
+    for same in groups.values():
+        if len(same) > 1:
+            for row in same:
+                row["label"] = f"{row['label']} ({FRAMEWORK_LABELS[row['framework']]})"
+    seen: dict[tuple[str, str], str] = {}
+    for row in rows:
+        key = (row["category"], row["label"])
+        if key in seen:
+            raise ValueError(
+                f"{row['id']} and {seen[key]} are both labelled {row['label']!r} "
+                "in one task: rename one template"
+            )
+        seen[key] = row["id"]
 
 
 def label_for(name: str) -> str:
@@ -589,6 +624,7 @@ def build(committed: dict[str, dict] | None = None) -> tuple[dict, list[str]]:
                 ".github/requirements/<framework>.txt"
             )
         rows.append(row)
+    distinct_labels(rows)
     return {"version": INDEX_VERSION, "templates": rows}, carried
 
 
