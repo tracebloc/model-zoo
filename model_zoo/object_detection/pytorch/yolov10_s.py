@@ -178,8 +178,8 @@ hardware that has them. (internal ref) established that conversion for
 second template in the zoo to adopt it, and — to be accurate about the state of
 the repo rather than implying a rule — it is **not** a repo-wide requirement
 today: four other templates (``vitpose``, ``vitpose_plus``, ``mask2former``,
-``oneformer``) still compute attention by hand, and neither ``CLAUDE.md`` nor
-``.cursor/BUGBOT.md`` states a requirement. It is adopted here because the
+``oneformer``) still compute attention by hand, and ``CLAUDE.md`` states no
+requirement. It is adopted here because the
 conversion is provably numerics-neutral for this block, and (internal ref)'s own
 acceptance bar — run the pre-conversion formula and the SDPA path on the same
 weights and require agreement in fp32 at tight tolerance — is applied to it in
