@@ -35,7 +35,11 @@ Three depths, by cost:
   near 15 GB in the training step), so one per category stands in for the rest.
 
 And the reason the zips exist: a folder template's ``model.py`` uploaded on its
-own is refused for its missing ``loss.py``.
+own is refused for its missing ``loss.py``, naming a zip this zoo ships.
+
+And the docs' copy-and-rename rule for text models, on the smallest template of
+each category that ships ``<stem>_tokenizer.json``: a renamed copy is refused
+for its tokenizer until the tokenizer is copied and renamed with it.
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 from unittest.mock import MagicMock
 
@@ -183,9 +188,80 @@ def test_a_folder_model_py_alone_is_refused_for_its_loss(
 ) -> None:
     # Why the zips exist. A folder template's model.py passed on its own never
     # brings its loss.py, and the SDK refuses it -- so the README and the index
-    # name the zip, and this goes red if that ever stops being true.
+    # name the zip, and this goes red if that ever stops being true. The refusal
+    # tells the user which zip to upload instead, so every zip it names must be a
+    # folder template's zip in a clone of this repo.
     copy = tmp_path / folder.name
     shutil.copytree(folder, copy, ignore=shutil.ignore_patterns("__pycache__"))
     handler = _validate(copy / "model.py", None)
+    reason = handler.failure_reason or ""
     assert not handler.validated
-    assert "loss.py file missing" in (handler.failure_reason or ""), handler.failure_reason
+    assert "loss.py file missing" in reason, reason
+    named = set(re.findall(r"model_zoo/[A-Za-z0-9_./-]+\.zip", reason))
+    assert named, f"the refusal names no zip to upload instead: {reason}"
+    shipped = {f"model_zoo/{r['upload']}" for r in ROWS if r["upload"].endswith(".zip")}
+    shipped = {z for z in shipped if (ROOT / z).is_file()}
+    assert named <= shipped, f"the refusal names {sorted(named - shipped)}, not a zip this zoo ships"
+
+
+def _named_tokenizer_rows() -> list[dict]:
+    """The smallest template of each category that ships ``<stem>_tokenizer.json``
+    beside ``<stem>.py``: the file the SDK finds a text model's tokenizer by."""
+    smallest: dict[str, dict] = {}
+    for row in _pytorch_rows():
+        upload = MODEL_ROOT / row["upload"]
+        if upload.suffix != ".py" or not (upload.parent / f"{upload.stem}_tokenizer.json").is_file():
+            continue
+        best = smallest.get(row["category"])
+        if best is None or (row["params"], row["id"]) < (best["params"], best["id"]):
+            smallest[row["category"]] = row
+    return sorted(smallest.values(), key=_ids)
+
+
+def _renamed_copy(row: dict, tmp_path: pathlib.Path, *, with_tokenizer: bool) -> pathlib.Path:
+    """What the docs tell a user to do to try another batch size: copy the
+    template beside the original and its tokenizer, change ``batch_size`` in the
+    copy, and (``with_tokenizer``) copy and rename the tokenizer to match."""
+    source = MODEL_ROOT / row["upload"]
+    tokenizer = source.parent / f"{source.stem}_tokenizer.json"
+    shutil.copy2(source, tmp_path / source.name)
+    shutil.copy2(tokenizer, tmp_path / tokenizer.name)
+    text = source.read_text()
+    batch = re.search(r"(?m)^batch_size\s*=\s*(\d+)\s*$", text)
+    assert batch, f"{source.name} has no `batch_size = <n>` line to change"
+    edited = text[: batch.start(1)] + ("2" if batch.group(1) == "4" else "4") + text[batch.end(1):]
+    copy = tmp_path / f"{source.stem}_bs4.py"
+    copy.write_text(edited)
+    if with_tokenizer:
+        shutil.copy2(tokenizer, tmp_path / f"{copy.stem}_tokenizer.json")
+    return copy
+
+
+def test_some_category_ships_a_named_tokenizer() -> None:
+    # Fails closed: no row would make the two rename tests below vanish.
+    assert _named_tokenizer_rows(), "no template ships a <stem>_tokenizer.json"
+
+
+@pytest.mark.parametrize("row", _named_tokenizer_rows(), ids=_ids)
+def test_a_renamed_text_template_without_its_tokenizer_is_refused_for_it(
+    row: dict, tmp_path: pathlib.Path
+) -> None:
+    # The SDK finds the tokenizer by the model file's name, so a renamed copy
+    # beside the original's tokenizer has none; the refusal must say a tokenizer
+    # is what is missing. A causal language model's refusal names the
+    # `<model>_tokenizer.json` rule the docs' copy-and-rename example follows.
+    _skip_unbuildable(row)
+    handler = _validate(_renamed_copy(row, tmp_path, with_tokenizer=False), None)
+    reason = handler.failure_reason or ""
+    assert not handler.validated, "a renamed copy with no tokenizer of its name passed"
+    wanted = "_tokenizer.json" if row["category"] == "causal_language_modeling" else "tokenizer.json"
+    assert wanted in reason, f"refused without naming {wanted}: {reason}"
+
+
+@pytest.mark.parametrize("row", _named_tokenizer_rows(), ids=_ids)
+def test_a_renamed_text_template_with_its_renamed_tokenizer_uploads(
+    row: dict, tmp_path: pathlib.Path
+) -> None:
+    _skip_unbuildable(row)
+    handler = _validate(_renamed_copy(row, tmp_path, with_tokenizer=True), None)
+    assert handler.validated, handler.failure_reason
