@@ -373,7 +373,7 @@ class _DynamicConv(nn.Module):
         # and the real one could disagree while the test stayed green. Removed
         # rather than generalised, because the pair is what the architecture is.
         # Caught in review on (internal ref). See
-        # `test_the_dynamic_interaction_builds_exactly_two_blocks`.
+        # `test_the_dynamic_convolution_generates_its_parameters_from_the_proposal`.
         self.dynamic_layer = nn.Linear(d_model, 2 * self.num_params)
         self.down_norm = nn.LayerNorm(dim_dynamic)
         self.up_norm = nn.LayerNorm(d_model)
