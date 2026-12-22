@@ -396,25 +396,17 @@ def test_every_template_declares_a_storable_model_type() -> None:
     whole list of offenders at once (all three of (internal ref)'s templates in
     one message), not three separate reds that each look like an isolated typo.
 
-    Both halves are asserted — the violations are empty AND the scan actually
-    examined every template. ``len(scanned) == len(TEMPLATES)`` is the count
-    assertion: a walk that silently visited zero files, or a reader that
-    silently returned ``None`` for all of them, would satisfy
-    ``violations == []`` perfectly.
+    ``violations == []`` is satisfied just as well by an empty walk or a reader
+    that returns ``None`` for everything; ``test_the_zoo_roster_was_found``
+    asserts the roster and the ``_MIN_DECLARING`` floor that rule those out.
     """
-    scanned: list[str] = []
-    declared_count = 0
     violations: list[tuple[str, str]] = []
     for path in TEMPLATES:
         declared = _declared_model_type(path)
-        scanned.append(_rel(path))
         if declared is None:
             # Covered by test_undeclared_model_types_are_confined, which pins
-            # WHERE this is allowed in both directions. Not silently ignored:
-            # the declared_count assertion below is what stops an all-`None`
-            # read from satisfying this test by examining nothing.
+            # WHERE this is allowed in both directions.
             continue
-        declared_count += 1
         normalized = declared.strip().lower()
         if normalized == "":
             assert BLANK_ACCEPTED, (
@@ -424,20 +416,6 @@ def test_every_template_declares_a_storable_model_type() -> None:
             continue
         if normalized not in ACCEPTED:
             violations.append((_rel(path), declared))
-
-    assert len(scanned) == len(TEMPLATES), (
-        f"the scan examined {len(scanned)} template(s) but the roster holds "
-        f"{len(TEMPLATES)} — the loop skipped files, so `violations` is an "
-        f"answer about a subset of the zoo and says nothing about the rest. "
-        f"A roster walk that silently visits fewer files than it found passes "
-        f"as quietly as a clean one; that is how a sibling guard defect happened."
-    )
-    assert declared_count >= _MIN_DECLARING, (
-        f"only {declared_count} of {len(scanned)} scanned templates yielded a "
-        f"declaration, below the {_MIN_DECLARING} floor. `violations == []` is "
-        f"satisfied just as well by a reader that returns `None` for "
-        f"everything, so this is the half that proves the rule was applied."
-    )
 
     hints = []
     for rel, declared in violations:

@@ -493,40 +493,12 @@ def test_eval_decode_returns_per_image_detections_above_threshold():
         assert bool((boxes[:, 2] >= boxes[:, 0]).all() and (boxes[:, 3] >= boxes[:, 1]).all())
 
 
-#: EfficientDet-D0's input resolution, from the paper's compound-scaling table
-#: (D0 512, D1 640, D2 768, D3 896, D4 1024, D5 1280, D6/D7 1280/1536). A
-#: LITERAL transcribed from outside this repository — see the circularity note.
-PUBLISHED_D0_RESOLUTION = 512
-
-
-def test_the_declared_image_size_is_the_published_d0_resolution():
-    """MUTATION: declare 448.
-
-    ⚠️ THIS TEST EXISTS BECAUSE THE OBVIOUS ONE IS CIRCULAR, and the circularity
-    already bit: this template spent a while on disk declaring 448, with all
-    twenty tests in this file green. ``MyModel`` passes
-    ``fixed_size=(image_size, image_size)``, so "declared equals the built
-    model's transform" — what ``tests/test_od_declared_resolution.py`` checks
-    family-wide — moves BOTH sides when the declaration is mutated and can never
-    fail here.
-
-    That is trap 31 in miniature, inside a test: a number compared against
-    itself. Resolution is not cosmetic for EfficientDet — compound scaling ties
-    it to the width and depth coefficients, so 448 is not a smaller D0, it is
-    not a D-anything.
-    """
-    assert int(MODULE.image_size) == PUBLISHED_D0_RESOLUTION, (
-        f"declared image_size={MODULE.image_size}; D0's compound-scaling "
-        f"resolution is {PUBLISHED_D0_RESOLUTION}"
-    )
-
-
 def test_the_declared_image_size_is_wired_into_the_transform():
-    """The (internal ref) half, and NOT redundant with the test above — each is
-    individually mutable-to-red, which is the trap-29 test. Mutating
-    ``image_size`` alone moves both sides and is caught above; removing the
-    ``fixed_size`` wiring leaves the declaration at 512 while the transform
-    treats it as a lower bound, and is caught here.
+    """The (internal ref) half. Mutating ``image_size`` alone moves both sides
+    here and is caught by ``tests/test_od_declared_resolution.py``'s published
+    specification check; removing the ``fixed_size`` wiring leaves the
+    declaration at 512 while the transform treats it as a lower bound, and is
+    caught here.
 
     Measured off the BUILT model, never asserted from the source.
     """

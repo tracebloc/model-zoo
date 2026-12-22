@@ -720,17 +720,6 @@ def test_every_trainable_parameter_receives_a_gradient(cn):
     )
 
 
-def test_the_declared_image_size_is_the_transform_resolution(cn, model):
-    """(internal ref): image_size is what the SDK hands the edge to size the
-    dataset, so a value the transform then overrides is a silent resize."""
-    declared = int(cn.image_size)
-    min_size = model.transform.min_size
-    effective = int(min_size[0] if isinstance(min_size, (list, tuple)) else min_size)
-    assert declared == effective, (
-        f"declared image_size = {declared} but the transform runs at {effective}"
-    )
-
-
 def test_the_template_declares_the_family_contract():
     source = TEMPLATE.read_text(encoding="utf-8")
     assert re.search(r'^model_type\s*=\s*"torchvision_detection"', source, re.MULTILINE)
