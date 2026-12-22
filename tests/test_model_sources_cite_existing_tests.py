@@ -1,21 +1,26 @@
 """A model file that cites a test by name must cite one that exists.
 
-A comment in a template that says "see `test_x`" is a pointer a reader follows.
-When the test is renamed or folded into another, the pointer goes stale and the
-comment misleads (model-zoo#693, a comment citing a removed test).
+A "see `test_x`" comment is a pointer a reader follows; a renamed or removed
+test leaves it misleading. A test bound by assignment counts as defined.
 """
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CITE = re.compile(r"`(test_[A-Za-z0-9_]+)`")
-DEF = re.compile(r"^\s*(?:async\s+)?def (test_[A-Za-z0-9_]+)\(", re.M)
+DEF = re.compile(
+    r"^\s*(?:(?:async\s+)?def (test_[A-Za-z0-9_]+)\(|(test_[A-Za-z0-9_]+)\s*=[^=])", re.M
+)
+
+
+def defined_in(text):
+    return {n for pair in DEF.findall(text) for n in pair if n}
 
 
 def _defined_tests():
     names = set()
     for path in (ROOT / "tests").rglob("*.py"):
-        names |= set(DEF.findall(path.read_text(encoding="utf-8", errors="ignore")))
+        names |= defined_in(path.read_text(encoding="utf-8", errors="ignore"))
     return names
 
 
@@ -44,3 +49,8 @@ def test_the_guard_reports_a_citation_of_a_removed_test(tmp_path):
     assert dangling_citations([src], {"test_still_here"}, root=tmp_path) == {
         "x.py": ["test_was_removed_long_ago"]
     }
+
+
+def test_a_test_bound_by_assignment_counts_as_defined():
+    text = "test_bound = make()\ndef test_plain():\n    pass\nx = test_not_bound == 1\n"
+    assert defined_in(text) == {"test_bound", "test_plain"}
