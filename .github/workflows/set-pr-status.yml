@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/set-pr-status.yml`
 # (blob 521c54c7d2adfbe0b6585eac28e3d6d8446fdca4) folded with the private source repo's own caller of it,
-# `.github/workflows/set-pr-status-caller.yml` (blob cc75117351e328f2bf64c58d7c9a2ef9b13e33e4), for a PUBLIC repo: GitHub lets a
+# `.github/workflows/set-pr-status-caller.yml` (blob 5388105b80f42491a2d3298fa68501b835ac53e1), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
@@ -107,7 +107,8 @@ on:
     # mutates.
     types: [opened, reopened, ready_for_review, converted_to_draft, edited]
 
-permissions: {}
+permissions:
+  contents: read
 # ONE RUN PER PR WINS, AND IT IS THE NEWEST ((internal ref)). Every trigger here
 # can fire twice in quick succession -- `edited` made that ordinary fleet-wide
 # ((internal ref)) -- and without a group the LOSER writes last: the card or the
