@@ -24,18 +24,25 @@ def load_tool():
     return mod
 
 
-EXPERIMENT = '''\
-from django.utils.translation import gettext_lazy as _
-
-
-class Experiment:
-    MODEL_TYPE_ALPHA = "alpha"
-    MODEL_TYPE_BETA = "beta"
-    MODEL_TYPE_CHOICES = (
-        (MODEL_TYPE_ALPHA, _("Alpha Model")),
-        (MODEL_TYPE_BETA, _("Beta Model")),
-    )
-'''
+SHARED_ENUMS = json.dumps({
+    "version": "1",
+    "description": "upstream prose citing other-repo#3",
+    "enums": {
+        "model_type": {
+            "values": [{"id": "beta", "label": "Beta Model"}, {"id": "alpha", "label": "Alpha Model"}],
+            "default": "alpha",
+            "blank_allowed": True,
+            "null_allowed": True,
+        },
+        "framework": {
+            "values": [{"id": "torchlike", "label": "TorchLike"}],
+            "default": "torchlike",
+            "blank_allowed": False,
+            "null_allowed": False,
+        },
+        "unread": {"values": [{"id": "internal", "label": "Internal"}]},
+    },
+})
 
 IMPORT_NAMES = 'ALLOWED_PYTHON_PACKAGE_IMPORTS = (\n    "torch",\n    "math",\n)\n'
 
@@ -77,7 +84,7 @@ def sources() -> dict[str, dict[str, str]]:
     """``{repo: {path: text}}`` for every registered copy's sources."""
     return {
         "backend": {
-            "experiments/models/experiment.py": EXPERIMENT,
+            "contracts/shared_enums.v1.json": SHARED_ENUMS,
             "bandit_tracebloc_model_validation/bandit_plugins/import_names.py": IMPORT_NAMES,
         },
         "tracebloc-engine": {"core/schema/object_detection_families.v2.json": OD_FAMILIES},
