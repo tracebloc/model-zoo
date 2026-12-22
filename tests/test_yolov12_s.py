@@ -848,18 +848,6 @@ def guard_matches_the_published_architecture(module) -> None:
         "neck_out": tuple(int(c) for c in model.neck.out_channels),
         "backbone_stage_entries": _backbone_stage_entries(model),
         "neck_stage_entries": _neck_stage_entries(model),
-        "backbone_kinds": _backbone_kinds(model),
-        "neck_kinds": _neck_kinds(model),
-        "backbone_areas": tuple(int(s.area) for s in _attention_stages(model)),
-        "backbone_c3k": tuple(
-            bool(s.c3k) for s in model.backbone.stages if _kind_of(s) == "c3k2"
-        ),
-        "neck_c3k": tuple(
-            bool(s.c3k) for s in _neck_stages(model) if _kind_of(s) == "c3k2"
-        ),
-        "neck_a2": tuple(
-            bool(s.a2) for s in _neck_stages(model) if _kind_of(s) == "a2c2f"
-        ),
         "ablocks_per_entry": len(_attention_stages(model)[0].m[0]),
         "attention_head_dim": _area_attentions(model)[0].head_dim,
         "box_hidden": int(model.head.box_hidden),
@@ -893,11 +881,9 @@ def guard_block_kinds_match_the_yaml(module) -> None:
     * every neck ``A2C2f`` is ``a2=False``, so **the neck holds no attention**;
     * ``area`` is 4 on the stride-16 attention stage and 1 on stride-32.
 
-    ``guard_matches_the_published_architecture`` sees most of this by arithmetic,
-    but not all of it: an ``A2C2f`` in the neck built ``a2=False`` with the
-    right widths is the same count whichever ``area`` it is handed, and the
-    ``area`` values on the backbone stages are parameter-invariant outright. So
-    this guard reads them off the built modules.
+    These are read off the built modules here and only here:
+    ``guard_matches_the_published_architecture`` prices the widths and counts,
+    and ``area`` changes no parameter at all.
     """
     model = _build(module, 4)
 
