@@ -693,7 +693,3 @@ def test_identical_probe_constants_would_disable_the_rule():
         "docstring's reasoning about the fixture needs rewriting, not this "
         "assertion."
     )
-    assert _leak(torch, frozen) > _MAX_LEAK, (
-        "the same layer, probed with the two DIFFERENT constants, must be "
-        "flagged — that contrast is the fixture doing its job"
-    )

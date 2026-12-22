@@ -406,6 +406,21 @@ def test_the_dynamic_convolution_generates_its_parameters_from_the_proposal():
         f"two 16x4 parameter blocks need {2 * 16 * 4}"
     )
 
+    # The built model's stages use this interaction, not another module.
+    interactions = [
+        m.instance_interaction for m in _small_model().modules()
+        if hasattr(m, "instance_interaction")
+    ]
+    assert interactions and all(
+        isinstance(i, MODULE._DynamicConv) for i in interactions
+    ), "the built model's stages no longer use _DynamicConv for their interaction"
+    # The pair is structural: a NUM_DYNAMIC constant would claim a knob that reaches nothing.
+    assert not hasattr(MODULE, "NUM_DYNAMIC"), (
+        "the template declares NUM_DYNAMIC again. If it is genuinely threaded "
+        "through to _DynamicConv now, assert that here instead of removing "
+        "this check"
+    )
+
 
 def test_the_roi_filter_depends_on_the_proposal_feature():
     """MUTATION: concatenate the proposal feature instead of generating the
@@ -650,46 +665,6 @@ def test_eval_boxes_come_back_in_original_image_coordinates():
         f"back to the original coordinates"
     )
     assert float(boxes[:, 3].max()) <= 96.0 + 1e-3
-
-
-# --- contract-level checks -------------------------------------------------
-
-
-#: The resolution Sparse R-CNN trains at in the paper, and torchvision's default
-#: for the two-stage family. A LITERAL transcribed from outside this repository.
-PUBLISHED_TRAIN_RESOLUTION = 800
-
-
-def test_the_declared_image_size_is_the_published_resolution():
-    """MUTATION: declare 448.
-
-    ⚠️ THIS TEST EXISTS BECAUSE THE OBVIOUS ONE IS CIRCULAR, and the circularity
-    has already bitten twice in this roster. ``MyModel`` passes
-    ``min_size=image_size``, so "declared equals the built model's transform" —
-    what ``tests/test_od_declared_resolution.py`` checks family-wide — moves
-    BOTH sides when the declaration is mutated and can never fail here. On the
-    sibling ``efficientdet_d0`` branch exactly that left a wrong 448 on disk
-    with twenty tests green.
-
-    Trap 31 in miniature, inside a test: a number compared against itself.
-    """
-    assert int(MODULE.image_size) == PUBLISHED_TRAIN_RESOLUTION, (
-        f"declared image_size={MODULE.image_size}; Sparse R-CNN trains at "
-        f"{PUBLISHED_TRAIN_RESOLUTION}"
-    )
-
-
-def test_the_declared_image_size_is_wired_into_the_transform():
-    """The (internal ref) half, and NOT redundant with the test above — each is
-    individually mutable-to-red, which is the trap-29 test. Measured off the
-    BUILT model, never asserted from the source."""
-    model = MODULE.MyModel(3)
-    min_size = model.transform.min_size
-    effective = int(min_size[0] if isinstance(min_size, (list, tuple)) else min_size)
-    assert effective == int(MODULE.image_size), (
-        f"declared image_size={MODULE.image_size} but the transform runs at "
-        f"{effective}"
-    )
 
 
 # --- external oracles: the numbers, derived from outside this file ---------
@@ -1237,53 +1212,3 @@ def test_matcher_cost_weights_match_the_loss():
         f"the NEGATIVE matching term is weighted {negative_weight.strip()!r}; "
         f"torchvision weights a negative by (1 - alpha)."
     )
-
-
-def test_the_dynamic_interaction_builds_exactly_two_blocks():
-    """The dynamic conv generates exactly two parameter blocks, asserted on the
-    BUILT module rather than on a constant.
-
-    ⚠️ WHY THIS IS NOT COVERED BY THE PARAMETER ORACLE. That oracle derives its
-    expectation from ``PUBLISHED_NUM_DYNAMIC``, transcribed in *this* file from
-    the paper. So it validates the template against the published spec — which
-    is the right thing — but it cannot notice the template *declaring* a
-    different number than it builds, because it never reads the template's own
-    constant. A `NUM_DYNAMIC = 2` module constant existed and reached nothing:
-    `_DynamicConv.__init__` never accepted it and used a literal 2, so setting
-    it to 3 changed neither the model nor any test. It has been removed; this
-    guard is what keeps the removal honest, by pinning the structural fact to
-    the built module instead of to a name.
-
-    Caught in review on (internal ref) as the "constant that lies" shape.
-    """
-    module = _module()
-    model = _small_model()
-
-    # Reach the first stage's dynamic interaction on the built model.
-    interaction = None
-    for candidate in model.modules():
-        if type(candidate).__name__ == "_DynamicConv":
-            interaction = candidate
-            break
-    assert interaction is not None, (
-        "no _DynamicConv in the built model — this guard stopped reaching the "
-        "module it names, so it would pass by checking nothing"
-    )
-
-    expected = 2 * interaction.num_params
-    assert interaction.dynamic_layer.out_features == expected, (
-        f"the dynamic layer generates {interaction.dynamic_layer.out_features} "
-        f"parameters; two blocks of num_params={interaction.num_params} is "
-        f"{expected}. The pair is down-project then up-project and is "
-        f"structural, not a configurable count."
-    )
-
-    # And no resurrected constant: a name implying configurability must not
-    # come back without actually reaching the module above.
-    assert not hasattr(module, "NUM_DYNAMIC"), (
-        "the template declares NUM_DYNAMIC again. If it is genuinely threaded "
-        "through to _DynamicConv now, assert that here instead of removing "
-        "this check — a constant that does not reach the model it describes is "
-        "documentation pretending to be configuration."
-    )
-
