@@ -1,0 +1,104 @@
+name: Published SDK
+
+# The zoo as a user meets it: the published SDK (the release .github/requirements/sdk.txt
+# pins) installed with NO extra, the quickstart notebook on tracebloc/quickstart `main`,
+# and the docs as docs.tracebloc.io serves them.
+#
+#   tests/test_sdk_missing_extra_message.py  every template, refused for a framework the
+#       user did not install, names the SDK extra that ships it.
+#   tests/test_notebook_and_docs_zoo_paths.py  every zoo path the notebook and the docs
+#       tell a user to upload is in this zoo, as the index names it.
+#
+# The SDK with its pytorch extra is ci.yml's `sdk-upload` job. Not a required check: the
+# notebook and the docs change outside this repo, so a red here can be theirs. Each test
+# skips unless its variable below is set, and fails, never skips, on an input it cannot read.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    # EVERY INPUT THE TESTS READ from this repo, and this file.
+    paths:
+      - 'model_zoo/**'
+      - 'tests/conftest.py'
+      - 'tests/ingest_producer_marker.py'
+      - 'tests/mutation_selection.py'
+      - 'tests/test_sdk_missing_extra_message.py'
+      - 'tests/test_notebook_and_docs_zoo_paths.py'
+      - 'tools/prep_offline_weights.py'
+      - '.github/requirements/sdk.txt'
+      - '.github/requirements/test.txt'
+      - '.github/workflows/published-sdk.yml'
+      - '.python-version'
+  push:
+    branches: [develop]
+    paths:
+      - 'model_zoo/**'
+      - 'tests/conftest.py'
+      - 'tests/ingest_producer_marker.py'
+      - 'tests/mutation_selection.py'
+      - 'tests/test_sdk_missing_extra_message.py'
+      - 'tests/test_notebook_and_docs_zoo_paths.py'
+      - 'tools/prep_offline_weights.py'
+      - '.github/requirements/sdk.txt'
+      - '.github/requirements/test.txt'
+      - '.github/workflows/published-sdk.yml'
+      - '.python-version'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-sdk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bare-sdk:
+    name: bare-sdk
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+      # NO EXTRA, ON PURPOSE: the claim is about a user who installed the bare SDK.
+      # The release is sdk.txt's, so a new SDK reaches this job on the pull request
+      # that moves the pin.
+      - name: Install the pinned SDK with no extra
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^tracebloc\[pytorch\]==\([^ #]*\).*/\1/p' .github/requirements/sdk.txt)"
+          [ -n "$pin" ] || { echo "::error file=.github/requirements/sdk.txt::no tracebloc[pytorch]==<version> pin"; exit 1; }
+          pip install -r .github/requirements/test.txt "tracebloc==$pin"
+          pip show tracebloc | sed -n 's/^Version: /tracebloc /p'
+      # The notebook a reader of the docs' training guide opens. Public: no token.
+      - name: Check out the quickstart notebook
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tracebloc/quickstart
+          ref: main
+          path: _quickstart
+          persist-credentials: false
+      # Every docs page as the site serves it, as markdown: what a reader sees, with no
+      # token. A failed fetch leaves no file, and the test reports it.
+      - name: Fetch the docs as served
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/docs"
+          curl -fsSL --retry 3 --max-time 60 https://docs.tracebloc.io/llms-full.txt -o "$RUNNER_TEMP/docs/llms-full.txt"
+      - name: Every template without its extra names the extra to install
+        env:
+          MODEL_ZOO_SDK_BARE: "1"
+        run: pytest tests/test_sdk_missing_extra_message.py -v -p no:warnings
+      - name: The notebook's and the docs' zoo paths are in this zoo
+        if: ${{ !cancelled() }}
+        env:
+          MODEL_ZOO_CONSUMERS: "1"
+          MODEL_ZOO_QUICKSTART: _quickstart
+          MODEL_ZOO_DOCS: ${{ runner.temp }}/docs/llms-full.txt
+        run: pytest tests/test_notebook_and_docs_zoo_paths.py -v
