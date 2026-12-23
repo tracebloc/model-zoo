@@ -9,8 +9,9 @@ of it written here.
 Each table is read as the scan states it, and some more broadly, which is the safe
 direction. As the scan does, a name is followed through an import alias and through a
 variable bound to it by plain assignment (``h = torch.hub``, ``g = getattr``), however
-long the chain. A reach built any other way (a call's return value, a container) is
-not followed.
+long the chain. A name bound more than once stands for every binding, wherever it is
+in the file, so a refused binding is never hidden by a harmless one. A reach built any
+other way (a call's return value, a container) is not followed.
 
 - ``method_names``, ``fetch_sink_names``: the name in any position (attribute, bare
   name, import, definition, keyword, or a string literal outside a docstring), on any
@@ -73,24 +74,24 @@ def _assignments(tree: ast.AST):
             yield node.target.id, node.value
 
 
-def _bound_names(tree: ast.AST) -> dict[str, str]:
-    """Each name an import or a plain assignment binds, mapped to the dotted name it
-    stands for; a name bound to the builtin ``getattr`` maps to ``getattr``."""
-    bound = {}
+def _bound_names(tree: ast.AST) -> dict[str, set[str]]:
+    """Each name an import or a plain assignment binds, mapped to every dotted name it
+    is bound to; a name bound to the builtin ``getattr`` stands for ``getattr``."""
+    bound: dict[str, set[str]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
-                if a.asname:
-                    bound[a.asname] = a.name
-                else:
-                    top = a.name.split(".", 1)[0]
-                    bound[top] = top
+                name = a.asname or a.name.split(".", 1)[0]
+                bound.setdefault(name, set()).add(a.name if a.asname else name)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for a in node.names:
-                bound[a.asname or a.name] = f"{node.module}.{a.name}"
+                bound.setdefault(a.asname or a.name, set()).add(
+                    f"{node.module}.{a.name}"
+                )
     assigned = list(_assignments(tree))
-    changed = True
-    while changed:  # a chain (a = torch; b = a.hub) resolves one link per pass
+    # A chain (a = torch; b = a.hub) resolves one link per pass, so one pass per
+    # assignment reaches every chain; the cap ends a self-reference (a = a.x).
+    for _ in range(len(assigned) + 1):
         changed = False
         for name, value in assigned:
             if (
@@ -98,23 +99,26 @@ def _bound_names(tree: ast.AST) -> dict[str, str]:
                 and value.id == GETATTR
                 and value.id not in bound
             ):
-                dotted = GETATTR
+                targets = {GETATTR}
             else:
-                dotted = _dotted(value, bound)
-            if dotted and bound.get(name) != dotted and name not in bound:
-                bound[name] = dotted
+                targets = _dotted(value, bound)
+            if not targets <= bound.get(name, set()):
+                bound.setdefault(name, set()).update(targets)
                 changed = True
+        if not changed:
+            break
     return bound
 
 
-def _dotted(node: ast.AST, bound: dict[str, str]) -> str | None:
+def _dotted(node: ast.AST, bound: dict[str, set[str]]) -> set[str]:
+    """Every dotted name *node* may stand for; empty when it is not import-rooted."""
     parts = []
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
         node = node.value
     if not isinstance(node, ast.Name) or node.id not in bound:
-        return None
-    return ".".join([bound[node.id], *reversed(parts)])
+        return set()
+    return {".".join([base, *reversed(parts)]) for base in bound[node.id]}
 
 
 def _identifier(node: ast.AST, docstrings: set[int]) -> str | None:
@@ -166,11 +170,11 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
         if name in anywhere:
             note(node, f"names {name}")
         if isinstance(node, (ast.Name, ast.Attribute)):
-            dotted = _dotted(node, bound)
-            if dotted and (dotted in calls or dotted.startswith(prefixes)):
-                note(node, f"reaches {dotted}")
-            elif dotted and _is_loader(dotted, rule):
-                note(node, f"reaches the loader {dotted}")
+            for dotted in sorted(_dotted(node, bound)):
+                if dotted in calls or dotted.startswith(prefixes):
+                    note(node, f"reaches {dotted}")
+                elif _is_loader(dotted, rule):
+                    note(node, f"reaches the loader {dotted}")
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for a in node.names:
                 dotted = f"{node.module}.{a.name}"
@@ -185,7 +189,7 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
             is_getattr = isinstance(func, ast.Name) and (
                 func.id == GETATTR
                 and func.id not in bound
-                or bound.get(func.id) == GETATTR
+                or GETATTR in bound.get(func.id, ())
             )
             if is_getattr and len(args) >= 2:
                 receiver, attr = args[0], args[1]
@@ -193,14 +197,13 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
                 receiver, attr = func.value, args[0]
             else:
                 continue
-            dotted = _dotted(receiver, bound)
-            if (
-                dotted
-                and dotted.split(".", 1)[0] in roots
-                and isinstance(attr, ast.Constant)
-                and attr.value in sinks
-            ):
-                note(node, f"looks up {dotted}.{attr.value}")
+            for dotted in sorted(_dotted(receiver, bound)):
+                if (
+                    dotted.split(".", 1)[0] in roots
+                    and isinstance(attr, ast.Constant)
+                    and attr.value in sinks
+                ):
+                    note(node, f"looks up {dotted}.{attr.value}")
     return found
 
 
@@ -252,6 +255,10 @@ REFUSED = {
     "a call bound by a walrus": "import lib\nif h := lib.hubby:\n    h.anything()\n",
     "getattr through an alias": "import lib\ng = getattr\ng(lib, 'load')\n",
     "a root through a variable, then getattr": "import lib\nm = lib.models\ngetattr(m, 'load')\n",
+    "a hub binding after a harmless one": "import lib, other\nh = other.safe\nh = lib.hubby\nh.anything()\n",
+    "a hub binding under an import of the same name": "import lib\nimport other as h\nh = lib.hubby\nh.anything()\n",
+    "a hub import overwritten by a later import": "import lib.hubby as h\nimport other as h\nh.anything()\n",
+    "getattr bound beside another value": "import lib, other\ng = other.f\ng = getattr\ng(lib, 'load')\n",
 }
 
 ADMITTED = {
@@ -264,6 +271,7 @@ ADMITTED = {
     "a local variable named like a call": "get = 1\nzz = get\n",
     "a variable bound to another package": "import other\nh = other.hubby\nh.anything()\n",
     "a shadowed getattr": "from mymod import getattr\nimport lib\ngetattr(lib, 'load')\n",
+    "a self-referencing variable": "import other\na = other\na = a.x\na.y()\n",
 }
 
 
