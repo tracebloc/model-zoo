@@ -147,7 +147,8 @@ def _try_except_pass_lines(source: str) -> list[int]:
 
 
 def _gate_refusals(source: str, allowed: frozenset[str]) -> set[str]:
-    """What the gate refuses in *source*: imports by top-level name, B110 by its id."""
+    """What the gate refuses in *source*: imports by top-level name, a member the scan
+    does not admit as ``pkg.member``, and B110 by its id."""
     refused = _refused_imports(source, allowed) | _refused_members(source, _admitted_members())
     if _try_except_pass_lines(source):
         refused.add("B110")

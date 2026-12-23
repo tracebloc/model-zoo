@@ -7,17 +7,20 @@ vendored in ``tests/contracts/tracebloc_backend/hub_loader_refusal.v1.json`` by
 of it written here.
 
 Each table is read as the scan states it, and some more broadly, which is the safe
-direction: a template this passes is never one the scan refuses for these names.
+direction. As the scan does, a name is followed through an import alias and through a
+variable bound to it by plain assignment (``h = torch.hub``, ``g = getattr``), however
+long the chain. A reach built any other way (a call's return value, a container) is
+not followed.
 
 - ``method_names``, ``fetch_sink_names``: the name in any position (attribute, bare
   name, import, definition, keyword, or a string literal outside a docstring), on any
   receiver.
-- ``calls``, ``call_prefixes``: a reference whose import-resolved dotted name is one of
-  them, called or not.
+- ``calls``, ``call_prefixes``: a reference whose resolved dotted name is one of them,
+  called or not.
 - ``library_loader_names``: a reference resolving to ``<package>.….<loader>``, or a
   ``from <package>… import <loader>``.
-- ``getattr_sink_names`` on ``getattr_receiver_roots``: ``getattr(X, "<sink>")`` or
-  ``X.__getattribute__("<sink>")`` with ``X`` under a root.
+- ``getattr_sink_names`` on ``getattr_receiver_roots``: ``getattr(X, "<sink>")`` (or a
+  name bound to ``getattr``) or ``X.__getattribute__("<sink>")`` with ``X`` under a root.
 
 Which factory arguments fetch weights is not published, so it is not read here; the
 zoo's own guards hold that (the contracts README names them).
@@ -52,8 +55,27 @@ def _docstrings(tree: ast.AST) -> set[int]:
     return out
 
 
+GETATTR = "getattr"
+
+
+def _assignments(tree: ast.AST):
+    """``(target name, value)`` for each plain assignment of one value to a name."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    yield target.id, node.value
+        elif (
+            isinstance(node, (ast.AnnAssign, ast.NamedExpr))
+            and node.value is not None
+            and isinstance(node.target, ast.Name)
+        ):
+            yield node.target.id, node.value
+
+
 def _bound_names(tree: ast.AST) -> dict[str, str]:
-    """Each name an import binds, mapped to the dotted name it stands for."""
+    """Each name an import or a plain assignment binds, mapped to the dotted name it
+    stands for; a name bound to the builtin ``getattr`` maps to ``getattr``."""
     bound = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -66,6 +88,22 @@ def _bound_names(tree: ast.AST) -> dict[str, str]:
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for a in node.names:
                 bound[a.asname or a.name] = f"{node.module}.{a.name}"
+    assigned = list(_assignments(tree))
+    changed = True
+    while changed:  # a chain (a = torch; b = a.hub) resolves one link per pass
+        changed = False
+        for name, value in assigned:
+            if (
+                isinstance(value, ast.Name)
+                and value.id == GETATTR
+                and value.id not in bound
+            ):
+                dotted = GETATTR
+            else:
+                dotted = _dotted(value, bound)
+            if dotted and bound.get(name) != dotted and name not in bound:
+                bound[name] = dotted
+                changed = True
     return bound
 
 
@@ -144,7 +182,12 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
                     note(node, f"imports {dotted}")
         elif isinstance(node, ast.Call) and len(node.args) >= 1:
             func, args = node.func, node.args
-            if isinstance(func, ast.Name) and func.id == "getattr" and len(args) >= 2:
+            is_getattr = isinstance(func, ast.Name) and (
+                func.id == GETATTR
+                and func.id not in bound
+                or bound.get(func.id) == GETATTR
+            )
+            if is_getattr and len(args) >= 2:
                 receiver, attr = args[0], args[1]
             elif isinstance(func, ast.Attribute) and func.attr == "__getattribute__":
                 receiver, attr = func.value, args[0]
@@ -202,6 +245,13 @@ REFUSED = {
     "a sink looked up on a root": "import lib\ngetattr(lib.models, 'load')\n",
     "a sink by __getattribute__": "import lib as L\nL.__getattribute__('load')\n",
     "an unparseable file": "def (:\n",
+    "a module bound to a variable": "import lib\nh = lib.hubby\nh.anything()\n",
+    "a loader through a variable": "import lib\nio = lib.io\nio.read_file('w')\n",
+    "a chain of variables": "import lib\na = lib\nb = a.zz\nb.get()\n",
+    "a call bound by an annotated assignment": "import lib\nfn: object = lib.zz.get\n",
+    "a call bound by a walrus": "import lib\nif h := lib.hubby:\n    h.anything()\n",
+    "getattr through an alias": "import lib\ng = getattr\ng(lib, 'load')\n",
+    "a root through a variable, then getattr": "import lib\nm = lib.models\ngetattr(m, 'load')\n",
 }
 
 ADMITTED = {
@@ -212,6 +262,8 @@ ADMITTED = {
     "a getattr sink off the roots": "import other\ngetattr(other, 'load')\n",
     "a getattr of another name": "import lib\ngetattr(lib, 'save')\n",
     "a local variable named like a call": "get = 1\nzz = get\n",
+    "a variable bound to another package": "import other\nh = other.hubby\nh.anything()\n",
+    "a shadowed getattr": "from mymod import getattr\nimport lib\ngetattr(lib, 'load')\n",
 }
 
 
