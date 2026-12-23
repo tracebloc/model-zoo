@@ -45,7 +45,7 @@ R-CNN. Declare the family explicitly there.
 
 ## Refreshing this copy
 
-Both copies in this directory are written by `tools/contract_copies.py`; how
+The copies in this directory are written by `tools/contract_copies.py`; how
 they are held, and how to refresh them, is in that module's docstring and in
 [the drift section below](#how-these-copies-are-held). Never hand-edit a
 contract field: the offline check fails on a field that disagrees with
@@ -59,10 +59,12 @@ refresh strands in the same pull request.
 
 # Vendored contract: `upload_import_allowlist.v1.json`
 
-The top-level packages an uploaded model file may import: `ALLOWED_PYTHON_PACKAGE_IMPORTS`
-in the backend's upload-scan Bandit plugin (TBT001).
+What an uploaded model file may import: the `import_allowlist` block of the backend's published
+upload-scan contract (Bandit plugin TBT001).
 
-- **Upstream:** `backend` — `bandit_tracebloc_model_validation/bandit_plugins/import_names.py`
+- **Upstream:** `backend` — `contracts/upload_scan.v1.json`, generated from the scan's own constants
+  and tested against them there. Only these fields are copied: `packages` (as
+  `allowed_top_level_packages`) and `member_restricted` (as `admitted_members`).
 - **Pinned ref:** `generated_from` in the JSON, as above.
 - **Why it exists:** the scan refuses an upload whose file imports any other top-level name,
   **standard library included**. `from subprocess import run` or `import os` is enough. Nothing in
@@ -70,10 +72,26 @@ in the backend's upload-scan Bandit plugin (TBT001).
   uploaded.
 
 `tests/test_upload_import_allowlist.py` reads this file. It is stdlib only and runs in every CI
-framework job.
+framework job. Some packages are admitted member by member: `admitted_members` lists the members
+the scan admits of each, and the test refuses any other member a template imports or reaches.
 
-Some of these modules are admitted member by member upstream: importing one does not
-admit every name in it, and this copy lists only the top-level names.
+---
+
+# Vendored contract: `hub_loader_refusal.v1.json`
+
+The names the backend's upload scan refuses an uploaded model file for reaching as a hub or URL
+loader: the `hub_loader_refusal` block of the same published file.
+
+- **Upstream:** `backend` — `contracts/upload_scan.v1.json`. Only its name tables are copied:
+  `method_names`, `calls`, `call_prefixes`, `fetch_sink_names`, `getattr_sink_names`,
+  `getattr_receiver_roots` and `library_loader_names`.
+- **Not copied:** the pretrained-factory entries. Whether a factory call fetches depends on its
+  arguments (`weights=` on a detection box coder is not a checkpoint), and the scan's argument
+  logic is not published. The zoo's own guards cover that ground:
+  `tests/test_model_contract.py::test_no_runtime_hub_fetch_patterns`,
+  `tests/test_zoo_backbone_weights_explicit.py` and the offline door in `tests/conftest.py`.
+
+`tests/test_upload_scan_hub_refusal.py` reads this file and holds every template to it.
 
 ## How these copies are held
 
@@ -89,5 +107,6 @@ Refresh from the producer branch, then reconcile the templates in the same pull 
 
 ```bash
 python3 tools/contract_copies.py --ref develop                 # what differs
-python3 tools/contract_copies.py --write --ref develop --only tracebloc_backend/upload_import_allowlist.v1.json
+python3 tools/contract_copies.py --write --ref develop --only tracebloc_backend/upload_import_allowlist.v1.json \
+  --only tracebloc_backend/hub_loader_refusal.v1.json
 ```

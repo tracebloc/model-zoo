@@ -1,0 +1,115 @@
+{
+  "version": "1",
+  "description": "The names the backend's upload scan refuses an uploaded model file for reaching, as a hub or URL loader: a method of any receiver (method_names), a fully qualified call or call prefix (calls, call_prefixes), a fetch sink however it is reached (fetch_sink_names), a getattr of a sink on a library root (getattr_sink_names, getattr_receiver_roots), and each library's loaders (library_loader_names). The scan also refuses these when reached through an alias, a variable, getattr or __getattribute__. Its argument rules (which factory arguments fetch weights) are not published, so this copy does not carry them. Read by tests/test_upload_scan_hub_refusal.py.",
+  "method_names": [
+    "from_pretrained"
+  ],
+  "calls": [
+    "_internally_replaced_utils.load_state_dict_from_url",
+    "torch.utils.model_zoo.load_url",
+    "torchvision._internally_replaced_utils.load_state_dict_from_url",
+    "torchvision.models.utils.load_state_dict_from_url",
+    "transformers.pipeline",
+    "transformers.pipelines.pipeline"
+  ],
+  "call_prefixes": [
+    "torch.hub."
+  ],
+  "fetch_sink_names": [
+    "_download_url_to_file",
+    "download_url_to_file",
+    "from_pretrained",
+    "load_state_dict_from_url",
+    "load_url"
+  ],
+  "getattr_sink_names": [
+    "build_model_with_cfg",
+    "create_model",
+    "get_model",
+    "get_model_builder",
+    "get_model_weights",
+    "get_state_dict",
+    "get_weight",
+    "load",
+    "pipeline"
+  ],
+  "getattr_receiver_roots": [
+    "peft",
+    "timm",
+    "torch",
+    "torchvision",
+    "transformers"
+  ],
+  "library_loader_names": {
+    "numpy": [
+      "DataSource",
+      "NpzFile",
+      "Repository",
+      "fromfile",
+      "fromregex",
+      "genfromtxt",
+      "load",
+      "loadtxt",
+      "memmap",
+      "open",
+      "open_memmap",
+      "read_array",
+      "save",
+      "savetxt",
+      "savez",
+      "savez_compressed",
+      "write_array"
+    ],
+    "timm": [
+      "download_cached_file",
+      "load_checkpoint",
+      "load_custom_pretrained",
+      "load_model_config_from_hf",
+      "load_model_from_hf",
+      "load_pretrained",
+      "load_state_dict",
+      "load_state_dict_from_hf",
+      "model_entrypoint",
+      "push_to_hf_hub",
+      "resume_checkpoint",
+      "save_for_hf"
+    ],
+    "torch": [
+      "from_file"
+    ],
+    "torchvision": [
+      "_urlretrieve",
+      "download_and_extract_archive",
+      "download_file_from_google_drive",
+      "download_url"
+    ],
+    "transformers": [
+      "HfApi",
+      "_safe_load_bytes",
+      "cached_file",
+      "cached_files",
+      "get_checkpoint_shard_files",
+      "hf_api",
+      "hf_hub_download",
+      "load_sharded_checkpoint",
+      "load_state_dict",
+      "safe_load_file",
+      "safe_open",
+      "snapshot_download"
+    ]
+  },
+  "generated_from": {
+    "repo": "tracebloc/backend",
+    "paths": [
+      "contracts/upload_scan.v1.json"
+    ],
+    "ref": "5231036ff99ed78ea155034a0f3b7629b718e993",
+    "ref_branch": "develop",
+    "ref_date": "2026-12-23",
+    "blobs": {
+      "contracts/upload_scan.v1.json": "42e5c75455c98701a6c871e6fb09e576d6d60b1d"
+    },
+    "fields_sha256": "4a69c0dff8f72db927da2aa08fd5ff7e2b3217d3a9fe2aff65ac9fe3d4e40ade",
+    "method": "hub_loader_refusal of the published upload_scan.v1.json: its name tables, sorted. Written by tools/contract_copies.py --write; never hand-edit."
+  }
+}
