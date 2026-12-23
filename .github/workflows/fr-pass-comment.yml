@@ -1,13 +1,14 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-pass-comment.yml`
-# (blob 28399c3229203d71fe13e4f22d05942fca7e1b6c) folded with the private source repo's own caller of it,
-# `.github/workflows/fr-pass-comment-caller.yml` (blob c362337773bea41e5bc51afa86354efb42be49f5), for a PUBLIC repo: GitHub lets a
+# (blob 28399c3229203d71fe13e4f22d05942fca7e1b6c) folded with the private source repo's caller TEMPLATE for it,
+# `.github/caller-templates/fr-pass-comment-caller.yml` (blob 99a9ad4a028bd4a1cb6dcfd266c065a9755a4994), the file every
+# repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
 # resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
-# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# template's own value, which every caller passes, else the reusable's default); the
 # App-token secrets are named directly; a job whose condition resolves to a
 # constant false is omitted; and each job's display name keeps the
 # `advance / ` prefix so the check contexts branch protection requires do

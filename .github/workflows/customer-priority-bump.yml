@@ -1,13 +1,14 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/customer-priority-bump.yml`
-# (blob 6a87494985fbd053bc6e9cf276accb82fe27d132) folded with the private source repo's own caller of it,
-# `.github/workflows/customer-priority-bump-caller.yml` (blob e96810154914ac99d201b4273b0bc01276fe3ef1), for a PUBLIC repo: GitHub lets a
+# (blob 6a87494985fbd053bc6e9cf276accb82fe27d132) folded with the private source repo's caller TEMPLATE for it,
+# `.github/caller-templates/customer-priority-bump-caller.yml` (blob 78741351ed82ff6110bccf904c5b91c840f79903), the file every
+# repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
 # resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
-# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# template's own value, which every caller passes, else the reusable's default); the
 # App-token secrets are named directly; a job whose condition resolves to a
 # constant false is omitted; and each job's display name keeps the
 # `bump / ` prefix so the check contexts branch protection requires do
