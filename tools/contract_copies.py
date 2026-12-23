@@ -90,53 +90,100 @@ def _str_list(values, what: str) -> list[str]:
     return values
 
 
-def derive_model_types(sources: dict[str, bytes]) -> dict:
-    """``Experiment.MODEL_TYPE_CHOICES``: each ``(MODEL_TYPE_X, _("Label"))``
-    with ``MODEL_TYPE_X`` resolved to the string the class assigns it."""
+#: The published enum file both backend vocabularies are read from, and the
+#: version this repository's copies were written against.
+SHARED_ENUMS = "contracts/shared_enums.v1.json"
+SHARED_ENUMS_VERSION = "1"
+
+
+def _published_enum(sources: dict[str, bytes], enum: str) -> dict:
+    """``enums.<enum>`` of the backend's published ``shared_enums.v1.json``:
+    its ``(id, label)`` choices, sorted ids, and whether a blank is stored."""
     ((name, body),) = sources.items()
-    tree = _module(body, name)
-    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Experiment"):
-        consts, choices = {}, None
-        for node in cls.body:
-            if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
-                continue
-            target, value = node.targets[0].id, node.value
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                consts[target] = value.value
-            elif target == "MODEL_TYPE_CHOICES":
-                choices = value
-        if not isinstance(choices, (ast.Tuple, ast.List)):
-            raise Refusal(f"refused: {name} has no literal Experiment.MODEL_TYPE_CHOICES")
-        out = []
-        for item in choices.elts:
-            try:
-                const, label_call = item.elts
-                label = label_call.args[0].value if isinstance(label_call, ast.Call) else label_call.value
-                out.append({"constant": const.id, "value": consts[const.id], "label": label})
-            except (AttributeError, ValueError, KeyError, IndexError) as e:
-                raise Refusal(f"refused: a MODEL_TYPE_CHOICES entry in {name} is not (CONSTANT, _('label')): {e!r}")
-        values = _str_list([c["value"] for c in out], f"{name} MODEL_TYPE_CHOICES")
-        return {"choices": out, "accepted_model_type_values": sorted(values)}
-    raise Refusal(f"refused: {name} defines no class Experiment")
+    try:
+        doc = json.loads(body)
+        if doc["version"] != SHARED_ENUMS_VERSION:
+            raise Refusal(f"refused: {name} is version {doc['version']!r}, not {SHARED_ENUMS_VERSION!r}")
+        block = doc["enums"][enum]
+        choices = [{"value": v["id"], "label": v["label"]} for v in block["values"]]
+        blank = block["blank_allowed"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refusal(f"refused: {name} publishes no enums.{enum} in the shape this copy reads: {e!r}")
+    if not isinstance(blank, bool):
+        raise Refusal(f"refused: {name} enums.{enum}.blank_allowed is not a boolean")
+    values = _str_list([c["value"] for c in choices], f"{name} enums.{enum}")
+    return {"choices": choices, "values": sorted(values), "blank_is_accepted": blank}
+
+
+def derive_model_types(sources: dict[str, bytes]) -> dict:
+    """``enums.model_type``, the choices of ``Experiment.model_type``."""
+    e = _published_enum(sources, "model_type")
+    return {"choices": e["choices"], "accepted_model_type_values": e["values"], "blank_is_accepted": e["blank_is_accepted"]}
+
+
+def derive_frameworks(sources: dict[str, bytes]) -> dict:
+    """``enums.framework``, the choices of ``Experiment.framework``."""
+    e = _published_enum(sources, "framework")
+    return {"choices": e["choices"], "accepted_framework_values": e["values"], "blank_is_accepted": e["blank_is_accepted"]}
+
+
+UPLOAD_SCAN = "contracts/upload_scan.v1.json"
+UPLOAD_SCAN_VERSION = "1"
+
+#: The hub-loader refusal's name tables, each a list. ``library_loader_names`` is the
+#: one table keyed by package; the factory and lookup entries need the scan's argument
+#: logic, which the file does not publish, so no copy carries them.
+HUB_NAME_TABLES = (
+    "method_names",
+    "calls",
+    "call_prefixes",
+    "fetch_sink_names",
+    "getattr_sink_names",
+    "getattr_receiver_roots",
+)
+
+
+def _upload_scan_block(sources: dict[str, bytes], block: str) -> tuple[str, dict]:
+    """``block`` of the published ``upload_scan.v1.json``, its version checked."""
+    ((name, body),) = sources.items()
+    try:
+        doc = json.loads(body)
+        version, found = doc["version"], doc[block]
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refusal(f"refused: {name} publishes no {block}: {e!r}")
+    if version != UPLOAD_SCAN_VERSION:
+        raise Refusal(f"refused: {name} is version {version!r}, and this copy reads version {UPLOAD_SCAN_VERSION}")
+    if not isinstance(found, dict):
+        raise Refusal(f"refused: {name} {block} is not an object")
+    return name, found
+
+
+def _name_table(table, what: str) -> dict[str, list[str]]:
+    """A non-empty ``{key: [names]}``, keys and names sorted."""
+    if not isinstance(table, dict) or not table:
+        raise Refusal(f"refused: {what} is not a non-empty object")
+    return {k: sorted(_str_list(v, f"{what}.{k}")) for k, v in sorted(table.items())}
 
 
 def derive_upload_imports(sources: dict[str, bytes]) -> dict:
-    """The literal tuple ``ALLOWED_PYTHON_PACKAGE_IMPORTS``, sorted."""
-    ((name, body),) = sources.items()
-    for node in _module(body, name).body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "ALLOWED_PYTHON_PACKAGE_IMPORTS" for t in node.targets)
-        ):
-            try:
-                values = ast.literal_eval(node.value)
-            except (ValueError, TypeError, SyntaxError) as e:
-                raise Refusal(f"refused: {name} ALLOWED_PYTHON_PACKAGE_IMPORTS is not a literal: {e!r}")
-            if not isinstance(values, (tuple, list, set, frozenset)):
-                raise Refusal(f"refused: {name} ALLOWED_PYTHON_PACKAGE_IMPORTS is not a tuple, list or set")
-            values = list(values)
-            return {"allowed_top_level_packages": sorted(_str_list(values, f"{name} ALLOWED_PYTHON_PACKAGE_IMPORTS"))}
-    raise Refusal(f"refused: {name} assigns no ALLOWED_PYTHON_PACKAGE_IMPORTS")
+    """``import_allowlist`` of the published scan file: the packages, and the members
+    admitted of each package the scan admits member by member."""
+    name, block = _upload_scan_block(sources, "import_allowlist")
+    what = f"{name} import_allowlist"
+    allowed = sorted(_str_list(block.get("packages"), f"{what}.packages"))
+    members = _name_table(block.get("member_restricted"), f"{what}.member_restricted")
+    if not set(members) <= set(allowed):
+        raise Refusal(f"refused: {what}.member_restricted names a package outside its packages")
+    return {"allowed_top_level_packages": allowed, "admitted_members": members}
+
+
+def derive_hub_refusal(sources: dict[str, bytes]) -> dict:
+    """``hub_loader_refusal`` of the published scan file: its name tables."""
+    name, block = _upload_scan_block(sources, "hub_loader_refusal")
+    what = f"{name} hub_loader_refusal"
+    out = {k: sorted(_str_list(block.get(k), f"{what}.{k}")) for k in HUB_NAME_TABLES}
+    out["library_loader_names"] = _name_table(block.get("library_loader_names"), f"{what}.library_loader_names")
+    return out
 
 
 #: The keys of an OD family the engine routes on. ``notes`` is prose.
@@ -226,8 +273,10 @@ class Copy:
 
 
 FIELDS = {
-    derive_model_types: ("choices", "accepted_model_type_values"),
-    derive_upload_imports: ("allowed_top_level_packages",),
+    derive_model_types: ("choices", "accepted_model_type_values", "blank_is_accepted"),
+    derive_frameworks: ("choices", "accepted_framework_values", "blank_is_accepted"),
+    derive_upload_imports: ("allowed_top_level_packages", "admitted_members"),
+    derive_hub_refusal: (*HUB_NAME_TABLES, "library_loader_names"),
     derive_od_families: ("version", "families", "accepted_model_type_values", "not_accepted"),
     derive_sklearn_types: ("accepted_by_family",),
 }
@@ -236,16 +285,30 @@ COPIES = (
     Copy(
         "tracebloc_backend/model_type_choices.v1.json",
         "backend",
-        ("experiments/models/experiment.py",),
+        (SHARED_ENUMS,),
         derive_model_types,
-        "ast.parse of Experiment.MODEL_TYPE_CHOICES, each MODEL_TYPE_* constant resolved to its literal",
+        "enums.model_type of the published shared_enums.v1.json: each value's id and label, and blank_allowed",
+    ),
+    Copy(
+        "tracebloc_backend/framework_choices.v1.json",
+        "backend",
+        (SHARED_ENUMS,),
+        derive_frameworks,
+        "enums.framework of the published shared_enums.v1.json: each value's id and label, and blank_allowed",
     ),
     Copy(
         "tracebloc_backend/upload_import_allowlist.v1.json",
         "backend",
-        ("bandit_tracebloc_model_validation/bandit_plugins/import_names.py",),
+        (UPLOAD_SCAN,),
         derive_upload_imports,
-        "ast.literal_eval of ALLOWED_PYTHON_PACKAGE_IMPORTS, sorted",
+        "import_allowlist of the published upload_scan.v1.json: packages and member_restricted, sorted",
+    ),
+    Copy(
+        "tracebloc_backend/hub_loader_refusal.v1.json",
+        "backend",
+        (UPLOAD_SCAN,),
+        derive_hub_refusal,
+        "hub_loader_refusal of the published upload_scan.v1.json: its name tables, sorted",
     ),
     Copy(
         "tracebloc_engine/object_detection_families.v2.json",

@@ -24,20 +24,47 @@ def load_tool():
     return mod
 
 
-EXPERIMENT = '''\
-from django.utils.translation import gettext_lazy as _
+SHARED_ENUMS = json.dumps({
+    "version": "1",
+    "description": "upstream prose citing other-repo#3",
+    "enums": {
+        "model_type": {
+            "values": [{"id": "beta", "label": "Beta Model"}, {"id": "alpha", "label": "Alpha Model"}],
+            "default": "alpha",
+            "blank_allowed": True,
+            "null_allowed": True,
+        },
+        "framework": {
+            "values": [{"id": "torchlike", "label": "TorchLike"}],
+            "default": "torchlike",
+            "blank_allowed": False,
+            "null_allowed": False,
+        },
+        "unread": {"values": [{"id": "internal", "label": "Internal"}]},
+    },
+})
 
-
-class Experiment:
-    MODEL_TYPE_ALPHA = "alpha"
-    MODEL_TYPE_BETA = "beta"
-    MODEL_TYPE_CHOICES = (
-        (MODEL_TYPE_ALPHA, _("Alpha Model")),
-        (MODEL_TYPE_BETA, _("Beta Model")),
-    )
-'''
-
-IMPORT_NAMES = 'ALLOWED_PYTHON_PACKAGE_IMPORTS = (\n    "torch",\n    "math",\n)\n'
+UPLOAD_SCAN_DOC = {
+    "version": "1",
+    "description": "prose",
+    "import_allowlist": {
+        "source": "unread",
+        "packages": ["torch", "math", "functools"],
+        "member_restricted": {"functools": ["wraps", "partial"]},
+    },
+    "hub_loader_refusal": {
+        "source": "unread",
+        "method_names": ["fetch_me"],
+        "calls": ["torch.zz.get"],
+        "call_prefixes": ["torch.zz."],
+        "fetch_sink_names": ["sink_b", "sink_a"],
+        "getattr_sink_names": ["load"],
+        "getattr_receiver_roots": ["torch"],
+        "library_loader_names": {"torch": ["from_file"]},
+        "pretrained_factories": {"calls": ["unread"]},
+    },
+}
+UPLOAD_SCAN = json.dumps(UPLOAD_SCAN_DOC)
 
 OD_FAMILIES = json.dumps({
     "version": 2,
@@ -77,8 +104,8 @@ def sources() -> dict[str, dict[str, str]]:
     """``{repo: {path: text}}`` for every registered copy's sources."""
     return {
         "backend": {
-            "experiments/models/experiment.py": EXPERIMENT,
-            "bandit_tracebloc_model_validation/bandit_plugins/import_names.py": IMPORT_NAMES,
+            "contracts/shared_enums.v1.json": SHARED_ENUMS,
+            "contracts/upload_scan.v1.json": UPLOAD_SCAN,
         },
         "tracebloc-engine": {"core/schema/object_detection_families.v2.json": OD_FAMILIES},
         "tracebloc-py-package": {f"tracebloc/upload/skl_tabular_{k}.py": v for k, v in SKL.items()},

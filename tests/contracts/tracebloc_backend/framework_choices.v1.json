@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "description": "The framework vocabulary the tracebloc platform accepts. Experiment.framework is a Django CharField with choices, so a value outside this set is refused at experiment creation with a 400, before the model file is looked at. Published by the backend as enums.framework of contracts/shared_enums.v1.json; the zoo asserts in its own CI that every template's declared framework is one of these values (tests/test_zoo_framework_contract.py).",
+  "owner": "backend -- contracts/shared_enums.v1.json (enums.framework), published from Experiment.framework",
+  "choices": [
+    {
+      "value": "pytorch",
+      "label": "PyTorch"
+    },
+    {
+      "value": "sklearn",
+      "label": "SKLearn"
+    },
+    {
+      "value": "scikit_survival",
+      "label": "Scikit-Survival"
+    },
+    {
+      "value": "lifelines",
+      "label": "Lifelines"
+    }
+  ],
+  "accepted_framework_values": [
+    "lifelines",
+    "pytorch",
+    "scikit_survival",
+    "sklearn"
+  ],
+  "blank_is_accepted": false,
+  "generated_from": {
+    "repo": "tracebloc/backend",
+    "paths": [
+      "contracts/shared_enums.v1.json"
+    ],
+    "ref": "919f3dc545225f53dea7b60ae77da3855458f86b",
+    "ref_branch": "develop",
+    "ref_date": "2026-12-22",
+    "blobs": {
+      "contracts/shared_enums.v1.json": "50fd27e57cefd2575c468d46b8531a1fef1cba88"
+    },
+    "fields_sha256": "1019d08c6d3856447aa78c02774fcbffa1d236695a665e9217b8e34310a29983",
+    "method": "enums.framework of the published shared_enums.v1.json: each value's id and label, and blank_allowed. Written by tools/contract_copies.py --write; never hand-edit."
+  }
+}
