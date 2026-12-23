@@ -1,13 +1,14 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/merge-after.yml`
-# (blob 06b8b6f03590020a9f5018fff7fc77240592e1a4) folded with the private source repo's own caller of it,
-# `.github/workflows/merge-after-caller.yml` (blob 5bd847dd947cde8fffde3b49c88ef1135edf7cbb), for a PUBLIC repo: GitHub lets a
+# (blob 06b8b6f03590020a9f5018fff7fc77240592e1a4) folded with the private source repo's caller TEMPLATE for it,
+# `.github/caller-templates/merge-after-caller.yml` (blob e82b8701891356d9402b949717751921b438e95d), the file every
+# repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
 # resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
-# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# template's own value, which every caller passes, else the reusable's default); the
 # App-token secrets are named directly; a job whose condition resolves to a
 # constant false is omitted; and each job's display name keeps the
 # `merge-after / ` prefix so the check contexts branch protection requires do
