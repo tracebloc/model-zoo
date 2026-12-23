@@ -44,7 +44,27 @@ SHARED_ENUMS = json.dumps({
     },
 })
 
-IMPORT_NAMES = 'ALLOWED_PYTHON_PACKAGE_IMPORTS = (\n    "torch",\n    "math",\n)\n'
+UPLOAD_SCAN_DOC = {
+    "version": "1",
+    "description": "prose",
+    "import_allowlist": {
+        "source": "unread",
+        "packages": ["torch", "math", "functools"],
+        "member_restricted": {"functools": ["wraps", "partial"]},
+    },
+    "hub_loader_refusal": {
+        "source": "unread",
+        "method_names": ["fetch_me"],
+        "calls": ["torch.zz.get"],
+        "call_prefixes": ["torch.zz."],
+        "fetch_sink_names": ["sink_b", "sink_a"],
+        "getattr_sink_names": ["load"],
+        "getattr_receiver_roots": ["torch"],
+        "library_loader_names": {"torch": ["from_file"]},
+        "pretrained_factories": {"calls": ["unread"]},
+    },
+}
+UPLOAD_SCAN = json.dumps(UPLOAD_SCAN_DOC)
 
 OD_FAMILIES = json.dumps({
     "version": 2,
@@ -85,7 +105,7 @@ def sources() -> dict[str, dict[str, str]]:
     return {
         "backend": {
             "contracts/shared_enums.v1.json": SHARED_ENUMS,
-            "bandit_tracebloc_model_validation/bandit_plugins/import_names.py": IMPORT_NAMES,
+            "contracts/upload_scan.v1.json": UPLOAD_SCAN,
         },
         "tracebloc-engine": {"core/schema/object_detection_families.v2.json": OD_FAMILIES},
         "tracebloc-py-package": {f"tracebloc/upload/skl_tabular_{k}.py": v for k, v in SKL.items()},

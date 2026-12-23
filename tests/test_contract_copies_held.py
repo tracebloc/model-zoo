@@ -92,7 +92,19 @@ def test_each_derivation_reads_the_producers_shape():
         "accepted_framework_values": ["torchlike"],
         "blank_is_accepted": False,
     }
-    assert by["tracebloc_backend/upload_import_allowlist.v1.json"] == {"allowed_top_level_packages": ["math", "torch"]}
+    assert by["tracebloc_backend/upload_import_allowlist.v1.json"] == {
+        "allowed_top_level_packages": ["functools", "math", "torch"],
+        "admitted_members": {"functools": ["partial", "wraps"]},
+    }
+    assert by["tracebloc_backend/hub_loader_refusal.v1.json"] == {
+        "method_names": ["fetch_me"],
+        "calls": ["torch.zz.get"],
+        "call_prefixes": ["torch.zz."],
+        "fetch_sink_names": ["sink_a", "sink_b"],
+        "getattr_sink_names": ["load"],
+        "getattr_receiver_roots": ["torch"],
+        "library_loader_names": {"torch": ["from_file"]},
+    }
     assert by["tracebloc_engine/object_detection_families.v2.json"] == {
         "version": 2,
         "families": [{"family": "alpha", "aliases": ["a"], "training_supported": True, "handler": "h.alpha"}],
@@ -134,16 +146,39 @@ def test_a_published_enum_in_another_shape_is_a_refusal(enum, break_it):
         derive({tool.SHARED_ENUMS: json.dumps(doc).encode()})
 
 
-def test_a_duplicated_value_is_a_refusal():
-    dup = 'ALLOWED_PYTHON_PACKAGE_IMPORTS = ("torch", "torch")\n'
-    with pytest.raises(tool.Refusal):
-        tool.derive_upload_imports({"x.py": dup.encode()})
+def _scan_with(change) -> bytes:
+    doc = json.loads(fx.UPLOAD_SCAN)
+    change(doc)
+    return json.dumps(doc).encode()
 
 
-@pytest.mark.parametrize("literal", ['"torch"', '{"torch": 1}', "1"])
-def test_an_allowlist_that_is_not_a_sequence_is_a_refusal(literal):
+SCAN_BREAKS = {
+    "another-version": lambda d: d.update(version="2"),
+    "no-allowlist": lambda d: d.pop("import_allowlist"),
+    "packages-not-a-list": lambda d: d["import_allowlist"].update(packages="torch"),
+    "duplicated-package": lambda d: d["import_allowlist"]["packages"].append("torch"),
+    "members-of-an-unlisted-package": lambda d: d["import_allowlist"]["member_restricted"].update(os=["path"]),
+    "no-members": lambda d: d["import_allowlist"].update(member_restricted={}),
+    "no-hub-block": lambda d: d.pop("hub_loader_refusal"),
+    "no-method-names": lambda d: d["hub_loader_refusal"].pop("method_names"),
+    "empty-calls": lambda d: d["hub_loader_refusal"].update(calls=[]),
+    "loaders-not-an-object": lambda d: d["hub_loader_refusal"].update(library_loader_names=["from_file"]),
+    "a-loader-list-empty": lambda d: d["hub_loader_refusal"]["library_loader_names"].update(numpy=[]),
+}
+
+
+@pytest.mark.parametrize("derive", ["derive_upload_imports", "derive_hub_refusal"])
+@pytest.mark.parametrize("brk", sorted(SCAN_BREAKS))
+def test_a_published_scan_in_another_shape_is_a_refusal(derive, brk):
+    """Every break refuses whichever copy reads the broken block; the version refuses both."""
+    body = _scan_with(SCAN_BREAKS[brk])
+    reads = {"derive_upload_imports": "import_allowlist", "derive_hub_refusal": "hub_loader_refusal"}[derive]
+    touched = brk == "another-version" or json.loads(body).get(reads) != fx.UPLOAD_SCAN_DOC[reads]
+    if not touched:
+        getattr(tool, derive)({"s.json": body})
+        return
     with pytest.raises(tool.Refusal):
-        tool.derive_upload_imports({"x.py": f"ALLOWED_PYTHON_PACKAGE_IMPORTS = {literal}\n".encode()})
+        getattr(tool, derive)({"s.json": body})
 
 
 def test_a_model_type_compared_either_way_round_is_derived():
@@ -188,8 +223,8 @@ def test_copies_derived_from_a_tree_agree_with_it(tmp_path):
 def test_a_producer_change_is_drift_naming_the_copy_and_field_only(tmp_path, capsys):
     trees = fx.producer_tree(tmp_path / "p")
     copies = fx.rendered_copies(tool, trees, tmp_path / "c")
-    imports = trees["backend"] / "bandit_tracebloc_model_validation/bandit_plugins/import_names.py"
-    imports.write_text('ALLOWED_PYTHON_PACKAGE_IMPORTS = ("torch", "math", "zz_unpublished")\n')
+    scan = trees["backend"] / tool.UPLOAD_SCAN
+    scan.write_bytes(_scan_with(lambda d: d["import_allowlist"]["packages"].append("zz_unpublished")))
     assert tool.run(["--copies", str(copies), *fx.tree_args(trees)]) == 1
     err = capsys.readouterr().err
     assert "DRIFT: tracebloc_backend/upload_import_allowlist.v1.json: allowed_top_level_packages" in err

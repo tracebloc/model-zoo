@@ -115,12 +115,13 @@ def _missing_optional_deps(path: pathlib.Path) -> list[str]:
 # The HuggingFace hub is a closed door: a template must build
 # from local library code or an inlined config, never pull weights, configs, or
 # datasets over the network at construction time. Forbidden:
-#   - HuggingFace `from_pretrained(...)` / `hf_hub_download` / `snapshot_download`
+#   - HuggingFace `hf_hub_download` / `snapshot_download` -> HuggingFace hub
 #   - `datasets.load_dataset(...)`                       -> HuggingFace hub
 #   - torchvision `weights="DEFAULT"` (any "UPPER" id)   -> download.pytorch.org
 #   - a torchvision `<Arch>_Weights.<MEMBER>` enum value -> download.pytorch.org
 #   - `pretrained=True` (timm / torchvision legacy)      -> checkpoint download
-#   - `torch.hub.load(...)` / `load_state_dict_from_url` -> arbitrary URL fetch
+# `from_pretrained`, `torch.hub.*` and the URL loaders are names the backend's upload
+# scan publishes, so test_upload_scan_hub_refusal.py holds them to its published list.
 # Local builds (`weights=None`, timm `create_model(..., pretrained=False)`,
 # `AutoConfig.for_model(...)` + `from_config`) match none of these.
 #
@@ -136,15 +137,12 @@ def _missing_optional_deps(path: pathlib.Path) -> list[str]:
 # fact about signatures rather than a pattern, and so is enforced by
 # `test_zoo_backbone_weights_explicit.py` instead of by this regex.
 _RUNTIME_HUB_FETCH = re.compile(
-    r"from_pretrained"
-    r"|hf_hub_download"
+    r"hf_hub_download"
     r"|snapshot_download"
     r"|load_dataset"
     r"|weights\s*=\s*[\"'][A-Z]"
     r"|_Weights\."
     r"|pretrained\s*=\s*True"
-    r"|torch\.hub\.load"
-    r"|load_state_dict_from_url"
 )
 
 
@@ -263,8 +261,8 @@ def test_no_runtime_hub_fetch_patterns() -> None:
     The HuggingFace hub is a closed door (design note D6): the
     offline-weights migration ((internal ref)-(internal ref)) removed every runtime fetch, and this
     guard keeps the door shut. It fails at the SOURCE — a reintroduced
-    `from_pretrained` / `pretrained=True` / `load_dataset` / torchvision
-    pretrained checkpoint is caught here even for a template that a given CI
+    `pretrained=True` / `load_dataset` / torchvision pretrained checkpoint is
+    caught here even for a template that a given CI
     job's framework matrix does not instantiate. Comment text is ignored so
     prose that merely names a pattern does not trip the guard.
     """

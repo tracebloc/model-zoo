@@ -127,23 +127,63 @@ def derive_frameworks(sources: dict[str, bytes]) -> dict:
     return {"choices": e["choices"], "accepted_framework_values": e["values"], "blank_is_accepted": e["blank_is_accepted"]}
 
 
-def derive_upload_imports(sources: dict[str, bytes]) -> dict:
-    """The literal tuple ``ALLOWED_PYTHON_PACKAGE_IMPORTS``, sorted."""
+UPLOAD_SCAN = "contracts/upload_scan.v1.json"
+UPLOAD_SCAN_VERSION = "1"
+
+#: The hub-loader refusal's name tables, each a list. ``library_loader_names`` is the
+#: one table keyed by package; the factory and lookup entries need the scan's argument
+#: logic, which the file does not publish, so no copy carries them.
+HUB_NAME_TABLES = (
+    "method_names",
+    "calls",
+    "call_prefixes",
+    "fetch_sink_names",
+    "getattr_sink_names",
+    "getattr_receiver_roots",
+)
+
+
+def _upload_scan_block(sources: dict[str, bytes], block: str) -> tuple[str, dict]:
+    """``block`` of the published ``upload_scan.v1.json``, its version checked."""
     ((name, body),) = sources.items()
-    for node in _module(body, name).body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "ALLOWED_PYTHON_PACKAGE_IMPORTS" for t in node.targets)
-        ):
-            try:
-                values = ast.literal_eval(node.value)
-            except (ValueError, TypeError, SyntaxError) as e:
-                raise Refusal(f"refused: {name} ALLOWED_PYTHON_PACKAGE_IMPORTS is not a literal: {e!r}")
-            if not isinstance(values, (tuple, list, set, frozenset)):
-                raise Refusal(f"refused: {name} ALLOWED_PYTHON_PACKAGE_IMPORTS is not a tuple, list or set")
-            values = list(values)
-            return {"allowed_top_level_packages": sorted(_str_list(values, f"{name} ALLOWED_PYTHON_PACKAGE_IMPORTS"))}
-    raise Refusal(f"refused: {name} assigns no ALLOWED_PYTHON_PACKAGE_IMPORTS")
+    try:
+        doc = json.loads(body)
+        version, found = doc["version"], doc[block]
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refusal(f"refused: {name} publishes no {block}: {e!r}")
+    if version != UPLOAD_SCAN_VERSION:
+        raise Refusal(f"refused: {name} is version {version!r}, and this copy reads version {UPLOAD_SCAN_VERSION}")
+    if not isinstance(found, dict):
+        raise Refusal(f"refused: {name} {block} is not an object")
+    return name, found
+
+
+def _name_table(table, what: str) -> dict[str, list[str]]:
+    """A non-empty ``{key: [names]}``, keys and names sorted."""
+    if not isinstance(table, dict) or not table:
+        raise Refusal(f"refused: {what} is not a non-empty object")
+    return {k: sorted(_str_list(v, f"{what}.{k}")) for k, v in sorted(table.items())}
+
+
+def derive_upload_imports(sources: dict[str, bytes]) -> dict:
+    """``import_allowlist`` of the published scan file: the packages, and the members
+    admitted of each package the scan admits member by member."""
+    name, block = _upload_scan_block(sources, "import_allowlist")
+    what = f"{name} import_allowlist"
+    allowed = sorted(_str_list(block.get("packages"), f"{what}.packages"))
+    members = _name_table(block.get("member_restricted"), f"{what}.member_restricted")
+    if not set(members) <= set(allowed):
+        raise Refusal(f"refused: {what}.member_restricted names a package outside its packages")
+    return {"allowed_top_level_packages": allowed, "admitted_members": members}
+
+
+def derive_hub_refusal(sources: dict[str, bytes]) -> dict:
+    """``hub_loader_refusal`` of the published scan file: its name tables."""
+    name, block = _upload_scan_block(sources, "hub_loader_refusal")
+    what = f"{name} hub_loader_refusal"
+    out = {k: sorted(_str_list(block.get(k), f"{what}.{k}")) for k in HUB_NAME_TABLES}
+    out["library_loader_names"] = _name_table(block.get("library_loader_names"), f"{what}.library_loader_names")
+    return out
 
 
 #: The keys of an OD family the engine routes on. ``notes`` is prose.
@@ -235,7 +275,8 @@ class Copy:
 FIELDS = {
     derive_model_types: ("choices", "accepted_model_type_values", "blank_is_accepted"),
     derive_frameworks: ("choices", "accepted_framework_values", "blank_is_accepted"),
-    derive_upload_imports: ("allowed_top_level_packages",),
+    derive_upload_imports: ("allowed_top_level_packages", "admitted_members"),
+    derive_hub_refusal: (*HUB_NAME_TABLES, "library_loader_names"),
     derive_od_families: ("version", "families", "accepted_model_type_values", "not_accepted"),
     derive_sklearn_types: ("accepted_by_family",),
 }
@@ -258,9 +299,16 @@ COPIES = (
     Copy(
         "tracebloc_backend/upload_import_allowlist.v1.json",
         "backend",
-        ("bandit_tracebloc_model_validation/bandit_plugins/import_names.py",),
+        (UPLOAD_SCAN,),
         derive_upload_imports,
-        "ast.literal_eval of ALLOWED_PYTHON_PACKAGE_IMPORTS, sorted",
+        "import_allowlist of the published upload_scan.v1.json: packages and member_restricted, sorted",
+    ),
+    Copy(
+        "tracebloc_backend/hub_loader_refusal.v1.json",
+        "backend",
+        (UPLOAD_SCAN,),
+        derive_hub_refusal,
+        "hub_loader_refusal of the published upload_scan.v1.json: its name tables, sorted",
     ),
     Copy(
         "tracebloc_engine/object_detection_families.v2.json",

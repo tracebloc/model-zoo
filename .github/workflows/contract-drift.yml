@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /contracts/shared_enums.v1.json
-            /bandit_tracebloc_model_validation/bandit_plugins/import_names.py
+            /contracts/upload_scan.v1.json
           sparse-checkout-cone-mode: false
       - name: Check out the engine's sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
