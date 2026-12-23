@@ -20,8 +20,9 @@ body counts the same as one at the top of the file.
 
 Some allowed packages are admitted member by member (``admitted_members``): a
 template may import, or reach as an attribute, only the members the scan admits
-of each. The attribute reach is read off ``import X`` / ``import X as Y`` names,
-a superset of what the scan may check, which is the safe direction.
+of each. The attribute reach is read off every name bound to the package, by an
+import or an assignment (``tests/_bindings.py``), a superset of what the scan may
+check, which is the safe direction.
 
 Two narrower checks cover the non-import Bandit findings a template has
 tripped: B610 (Django ``QuerySet.extra``) matches any call whose name is
@@ -38,6 +39,7 @@ import json
 import pathlib
 
 import pytest
+from _bindings import bound_names, dotted
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZOO = ROOT / "model_zoo"
@@ -100,21 +102,15 @@ def _refused_members(source: str, members: dict[str, frozenset[str]]) -> set[str
     """``pkg.member`` for each member of a member-admitted package that *source*
     imports or reaches as an attribute and the scan does not admit."""
     tree = ast.parse(source)
-    refused, bound = set(), {}
+    refused = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 pkg, _, rest = alias.name.partition(".")
-                if pkg not in members:
-                    continue
-                if rest:
+                if pkg in members and rest:
                     sub = rest.split(".", 1)[0]
                     if sub not in members[pkg]:
                         refused.add(f"{pkg}.{sub}")
-                if alias.asname and not rest:
-                    bound[alias.asname] = pkg
-                elif not alias.asname:
-                    bound[pkg] = pkg
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             pkg, _, rest = node.module.partition(".")
             if pkg not in members:
@@ -125,11 +121,13 @@ def _refused_members(source: str, members: dict[str, frozenset[str]]) -> set[str
                     refused.add(f"{pkg}.{sub}")
                 continue
             refused |= {f"{pkg}.{a.name}" for a in node.names if a.name not in members[pkg]}
+    # Every binding a name gets, through imports and assignments, as the scan follows it.
+    bound = bound_names(tree)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in bound:
-            pkg = bound[node.value.id]
-            if node.attr not in members[pkg]:
-                refused.add(f"{pkg}.{node.attr}")
+        if isinstance(node, ast.Attribute):
+            for pkg in dotted(node.value, bound) & members.keys():
+                if node.attr not in members[pkg]:
+                    refused.add(f"{pkg}.{node.attr}")
     return refused
 
 
@@ -179,7 +177,7 @@ def test_the_walk_sees_what_the_gate_refuses() -> None:
 
 def test_the_member_walk_sees_each_way_a_member_is_reached() -> None:
     """A control on each import and attribute shape, refused or admitted."""
-    members = {"functools": frozenset({"partial", "wraps"})}
+    members = {"functools": frozenset({"partial", "wraps"}), "typing": frozenset({"Any"})}
     probes = {
         "from functools import singledispatch\n": {"functools.singledispatch"},
         "from functools import partial, wraps\n": set(),
@@ -190,6 +188,10 @@ def test_the_member_walk_sees_each_way_a_member_is_reached() -> None:
         "from functools.zz import q\n": {"functools.zz"},
         "import torch\ntorch.anything\nfrom torch import nn\n": set(),
         "def g():\n    from functools import reduce\n": {"functools.reduce"},
+        "import functools as f\nimport typing as f\nf.Any\n": {"functools.Any"},
+        "import functools as f\nimport torch as f\nf.singledispatch\n": {"functools.singledispatch"},
+        "import functools\nft = functools\nft.singledispatch\n": {"functools.singledispatch"},
+        "import functools\nft = functools.partial\nft.func\n": set(),
     }
     for source, expected in probes.items():
         assert _refused_members(source, members) == expected, source

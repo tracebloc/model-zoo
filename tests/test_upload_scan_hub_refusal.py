@@ -34,6 +34,7 @@ import json
 import pathlib
 
 import pytest
+from _bindings import GETATTR, bound_names, dotted
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZOO = ROOT / "model_zoo"
@@ -54,71 +55,6 @@ def _docstrings(tree: ast.AST) -> set[int]:
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
                 out.add(id(first.value))
     return out
-
-
-GETATTR = "getattr"
-
-
-def _assignments(tree: ast.AST):
-    """``(target name, value)`` for each plain assignment of one value to a name."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    yield target.id, node.value
-        elif (
-            isinstance(node, (ast.AnnAssign, ast.NamedExpr))
-            and node.value is not None
-            and isinstance(node.target, ast.Name)
-        ):
-            yield node.target.id, node.value
-
-
-def _bound_names(tree: ast.AST) -> dict[str, set[str]]:
-    """Each name an import or a plain assignment binds, mapped to every dotted name it
-    is bound to; a name bound to the builtin ``getattr`` stands for ``getattr``."""
-    bound: dict[str, set[str]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                name = a.asname or a.name.split(".", 1)[0]
-                bound.setdefault(name, set()).add(a.name if a.asname else name)
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            for a in node.names:
-                bound.setdefault(a.asname or a.name, set()).add(
-                    f"{node.module}.{a.name}"
-                )
-    assigned = list(_assignments(tree))
-    # A chain (a = torch; b = a.hub) resolves one link per pass, so one pass per
-    # assignment reaches every chain; the cap ends a self-reference (a = a.x).
-    for _ in range(len(assigned) + 1):
-        changed = False
-        for name, value in assigned:
-            if (
-                isinstance(value, ast.Name)
-                and value.id == GETATTR
-                and value.id not in bound
-            ):
-                targets = {GETATTR}
-            else:
-                targets = _dotted(value, bound)
-            if not targets <= bound.get(name, set()):
-                bound.setdefault(name, set()).update(targets)
-                changed = True
-        if not changed:
-            break
-    return bound
-
-
-def _dotted(node: ast.AST, bound: dict[str, set[str]]) -> set[str]:
-    """Every dotted name *node* may stand for; empty when it is not import-rooted."""
-    parts = []
-    while isinstance(node, ast.Attribute):
-        parts.append(node.attr)
-        node = node.value
-    if not isinstance(node, ast.Name) or node.id not in bound:
-        return set()
-    return {".".join([base, *reversed(parts)]) for base in bound[node.id]}
 
 
 def _identifier(node: ast.AST, docstrings: set[int]) -> str | None:
@@ -156,7 +92,7 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
         return [
             f"not parseable ({e}), so it cannot be shown free of the scan's hub names"
         ]
-    docstrings, bound = _docstrings(tree), _bound_names(tree)
+    docstrings, bound = _docstrings(tree), bound_names(tree)
     anywhere = set(rule["method_names"]) | set(rule["fetch_sink_names"])
     calls, prefixes = set(rule["calls"]), tuple(rule["call_prefixes"])
     roots, sinks = set(rule["getattr_receiver_roots"]), set(rule["getattr_sink_names"])
@@ -170,20 +106,16 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
         if name in anywhere:
             note(node, f"names {name}")
         if isinstance(node, (ast.Name, ast.Attribute)):
-            for dotted in sorted(_dotted(node, bound)):
-                if dotted in calls or dotted.startswith(prefixes):
-                    note(node, f"reaches {dotted}")
-                elif _is_loader(dotted, rule):
-                    note(node, f"reaches the loader {dotted}")
+            for qual in sorted(dotted(node, bound)):
+                if qual in calls or qual.startswith(prefixes):
+                    note(node, f"reaches {qual}")
+                elif _is_loader(qual, rule):
+                    note(node, f"reaches the loader {qual}")
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for a in node.names:
-                dotted = f"{node.module}.{a.name}"
-                if (
-                    dotted in calls
-                    or dotted.startswith(prefixes)
-                    or _is_loader(dotted, rule)
-                ):
-                    note(node, f"imports {dotted}")
+                qual = f"{node.module}.{a.name}"
+                if qual in calls or qual.startswith(prefixes) or _is_loader(qual, rule):
+                    note(node, f"imports {qual}")
         elif isinstance(node, ast.Call) and len(node.args) >= 1:
             func, args = node.func, node.args
             is_getattr = isinstance(func, ast.Name) and (
@@ -197,13 +129,13 @@ def hub_findings(source: str, rule: dict = RULE) -> list[str]:
                 receiver, attr = func.value, args[0]
             else:
                 continue
-            for dotted in sorted(_dotted(receiver, bound)):
+            for qual in sorted(dotted(receiver, bound)):
                 if (
-                    dotted.split(".", 1)[0] in roots
+                    qual.split(".", 1)[0] in roots
                     and isinstance(attr, ast.Constant)
                     and attr.value in sinks
                 ):
-                    note(node, f"looks up {dotted}.{attr.value}")
+                    note(node, f"looks up {qual}.{attr.value}")
     return found
 
 
