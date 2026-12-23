@@ -1,10 +1,14 @@
 # Vendored contract: `model_type_choices.v1.json`
 
 The complete `model_type` vocabulary the platform accepts, across **all** task
-types — derived from `Experiment.MODEL_TYPE_CHOICES`, the `choices=` of the
-`model_type` field on `Experiment`.
+types: the choices of the `model_type` field on `Experiment`, and whether it
+stores a blank.
 
-- **Upstream:** `backend` — `experiments/models/experiment.py`
+- **Upstream:** `backend` — `contracts/shared_enums.v1.json`, `enums.model_type`,
+  the file the backend publishes for its consumers and holds to the field.
+- **Only these fields are copied:** each value's id and label, the sorted ids,
+  and `blank_allowed`. The rest of the published file is internal to the
+  platform, and this repository is public.
 - **Pinned ref:** `generated_from` in the JSON: the producer commit, its branch,
   the blob sha of each source file there, and the digest of the derived fields.
 - **Why it exists:** `model_type` is a Django `ChoiceField`. A value outside the
@@ -54,6 +58,23 @@ contract field: the offline check fails on a field that disagrees with
 Narrowing the set is a **breaking** change for this repo (a value a template
 still declares stops being storable): reconcile any template declaration the
 refresh strands in the same pull request.
+
+---
+
+# Vendored contract: `framework_choices.v1.json`
+
+The `framework` vocabulary the platform accepts: the choices of the `framework`
+field on `Experiment`, which stores no blank.
+
+- **Upstream:** `backend` — `contracts/shared_enums.v1.json`, `enums.framework`,
+  copied the same way as `model_type` above, from the same file.
+- **Why it exists:** a value outside the set is refused at experiment creation
+  with a 400, before the model file is looked at.
+
+`tests/test_zoo_framework_contract.py` reads this file. It asserts every
+template's declared `framework` is storable, and that every framework this
+repository's CI runs (`FRAMEWORK_IMPORT_NAME` in `tests/test_model_contract.py`)
+is one too. Narrowing the set is breaking here as for `model_type`.
 
 ---
 

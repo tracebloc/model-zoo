@@ -55,7 +55,7 @@ jobs:
           path: _producer/backend
           persist-credentials: false
           sparse-checkout: |
-            /experiments/models/experiment.py
+            /contracts/shared_enums.v1.json
             /contracts/upload_scan.v1.json
           sparse-checkout-cone-mode: false
       - name: Check out the engine's sources

@@ -83,11 +83,14 @@ def test_each_derivation_reads_the_producers_shape():
     src = {r: {p: t.encode() for p, t in f.items()} for r, f in fx.sources().items()}
     by = {c.file: c.derive({p: src[c.repo][p] for p in c.paths}) for c in tool.COPIES}
     assert by["tracebloc_backend/model_type_choices.v1.json"] == {
-        "choices": [
-            {"constant": "MODEL_TYPE_ALPHA", "value": "alpha", "label": "Alpha Model"},
-            {"constant": "MODEL_TYPE_BETA", "value": "beta", "label": "Beta Model"},
-        ],
+        "choices": [{"value": "beta", "label": "Beta Model"}, {"value": "alpha", "label": "Alpha Model"}],
         "accepted_model_type_values": ["alpha", "beta"],
+        "blank_is_accepted": True,
+    }
+    assert by["tracebloc_backend/framework_choices.v1.json"] == {
+        "choices": [{"value": "torchlike", "label": "TorchLike"}],
+        "accepted_framework_values": ["torchlike"],
+        "blank_is_accepted": False,
     }
     assert by["tracebloc_backend/upload_import_allowlist.v1.json"] == {
         "allowed_top_level_packages": ["functools", "math", "torch"],
@@ -118,6 +121,29 @@ def test_each_derivation_reads_the_producers_shape():
 def test_a_source_that_is_not_the_producers_is_a_refusal(copy, body):
     with pytest.raises(tool.Refusal):
         copy.derive({p: body for p in copy.paths})
+
+
+@pytest.mark.parametrize("enum", ["model_type", "framework"])
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        lambda doc, e: doc.update(version="2"),
+        lambda doc, e: doc["enums"].pop(e),
+        lambda doc, e: doc["enums"][e].pop("blank_allowed"),
+        lambda doc, e: doc["enums"][e].update(blank_allowed="no"),
+        lambda doc, e: doc["enums"][e]["values"][0].pop("id"),
+        lambda doc, e: doc["enums"][e].update(values=[]),
+        lambda doc, e: doc["enums"][e]["values"].append(dict(doc["enums"][e]["values"][0])),
+    ],
+    ids=["another-version", "no-block", "no-blank-flag", "blank-not-bool", "value-without-id", "no-values",
+         "duplicated-value"],
+)
+def test_a_published_enum_in_another_shape_is_a_refusal(enum, break_it):
+    doc = json.loads(fx.SHARED_ENUMS)
+    break_it(doc, enum)
+    derive = {"model_type": tool.derive_model_types, "framework": tool.derive_frameworks}[enum]
+    with pytest.raises(tool.Refusal):
+        derive({tool.SHARED_ENUMS: json.dumps(doc).encode()})
 
 
 def _scan_with(change) -> bytes:
