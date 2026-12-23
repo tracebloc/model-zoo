@@ -21,38 +21,26 @@ class KeypointDetectionModel(nn.Module):
         super(KeypointDetectionModel, self).__init__()
         self.num_feature_points = num_feature_points
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.to(self.device)
         self.conv1 = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1)
         self.conv2 = nn.Conv2d(64, 128, kernel_size=3, stride=1, padding=1)
         self.conv3 = nn.Conv2d(128, 256, kernel_size=3, stride=1, padding=1)
         self.conv4 = nn.Conv2d(256, 256, kernel_size=3, stride=1, padding=1)
 
-        # Initialize these here but set their values dynamically later
-        self.flattened_size = None
-        self.coords_fc = None
+        # Every parameter is built here, from the declared image_size, so state_dict() has the
+        # same keys and shapes before and after a forward pass. The averaging service builds
+        # the model with no forward pass and refuses any edge weight key it cannot place.
+        self.flattened_size = self.compute_flattened_size()
+        self.coords_fc = nn.Linear(self.flattened_size, self.num_feature_points * 3)
 
-    def compute_flattened_size(self, x):
-        """Compute the flattened feature size dynamically."""
-        x = F.relu(self.conv1(x))
-        x = F.max_pool2d(x, 2)
-        x = F.relu(self.conv2(x))
-        x = F.max_pool2d(x, 2)
-        x = F.relu(self.conv3(x))
-        x = F.max_pool2d(x, 2)
-        x = F.relu(self.conv4(x))
-        x = F.max_pool2d(x, 2)
-        return x.numel() // x.shape[0]  # Compute total features per batch example
-
-    def initialize_fc_layers(self):
-        """Initialize fully connected layers once flattened size is known."""
-        self.coords_fc = nn.Linear(self.flattened_size, self.num_feature_points * 3).to(self.device)
+    @staticmethod
+    def compute_flattened_size():
+        """Features per example after four 3x3 (padding 1) convs and four 2x2 max-pools."""
+        side = image_size
+        for _ in range(4):  # the convs keep the side, each pool halves it (floor)
+            side //= 2
+        return 256 * side * side
 
     def forward(self, x):
-        if self.flattened_size is None:
-            # Dummy pass to set up layers based on input dimensions
-            self.flattened_size = self.compute_flattened_size(x)
-            self.initialize_fc_layers()
-
         # Feature extraction
         x = F.relu(self.conv1(x))
         x = F.max_pool2d(x, 2)

@@ -406,7 +406,7 @@
       "label": "DSNT",
       "batch": 56,
       "forecast_window": null,
-      "params": 960896,
+      "params": 1157552,
       "averageable": true
     },
     {
