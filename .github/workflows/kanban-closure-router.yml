@@ -1,13 +1,14 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/kanban-closure-router.yml`
-# (blob 7e88b2df3482f6fdba05352102924047168dbdae) folded with the private source repo's own caller of it,
-# `.github/workflows/kanban-closure-caller.yml` (blob 14a6f1cead7f56f5f0d5a41ac44c4013da2bb400), for a PUBLIC repo: GitHub lets a
+# (blob 7e88b2df3482f6fdba05352102924047168dbdae) folded with the private source repo's caller TEMPLATE for it,
+# `.github/caller-templates/kanban-closure-caller.yml` (blob a81e2a9636d9297b265a0b2f15f92fd8162298b7), the file every
+# repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
 # resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
-# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# template's own value, which every caller passes, else the reusable's default); the
 # App-token secrets are named directly; a job whose condition resolves to a
 # constant false is omitted; and each job's display name keeps the
 # `route / ` prefix so the check contexts branch protection requires do
@@ -71,8 +72,7 @@ on:
   issues:
     types: [closed]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   # NEEDS-HUMAN COMES OFF A CLOSED PR: it asks a person whether the desk takes the PR again

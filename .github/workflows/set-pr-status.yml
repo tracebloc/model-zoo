@@ -1,13 +1,14 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/set-pr-status.yml`
-# (blob 521c54c7d2adfbe0b6585eac28e3d6d8446fdca4) folded with the private source repo's own caller of it,
-# `.github/workflows/set-pr-status-caller.yml` (blob 5388105b80f42491a2d3298fa68501b835ac53e1), for a PUBLIC repo: GitHub lets a
+# (blob 521c54c7d2adfbe0b6585eac28e3d6d8446fdca4) folded with the private source repo's caller TEMPLATE for it,
+# `.github/caller-templates/set-pr-status-caller.yml` (blob 2b1d9633fcdf0da0f19c0582bce5f746cfe1da7c), the file every
+# repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
 # resolved to a literal (repo-inventory.yml's `caller_inputs` floor, else the
-# reusable's default -- the caller's own toolchain choices are NOT copied); the
+# template's own value, which every caller passes, else the reusable's default); the
 # App-token secrets are named directly; a job whose condition resolves to a
 # constant false is omitted; and each job's display name keeps the
 # `set-status / ` prefix so the check contexts branch protection requires do
@@ -87,28 +88,11 @@ name: Set PR card Status on project
 
 on:
   pull_request:
-    # `edited` is load-bearing, not decoration ((internal ref)). The
-    # `closing-ref` job decides its verdict from the PR TITLE and the PR BODY, and
-    # `edited` is the ONLY event GitHub fires when either changes. Without it the
-    # two fields the gate reads are the two fields that can change without
-    # re-running it, which is a bypass rather than a gap: open a PR titled
-    # `chore: tidy up`, the gate records NOTHING_NAMED and goes green, then
-    # retitle it to `fix(1234): …` with nothing linked -- no event fires, the
-    # green stands, and the PR merges having defeated the check.
-    #
-    # It also makes the remediation usable at all. Retitling or editing a body to
-    # SATISFY the gate did not re-run it either, so a red persisted on a PR that
-    # now complied: 20 sync PRs had to be cleared with 20 manual `gh run rerun`
-    # calls ((internal ref)), because the only in-band re-trigger was closing and
-    # reopening someone else's PR.
-    #
-    # Same one-word fix, same reason, as `fr-gate-caller.yml` ((internal ref)): a
-    # gate whose verdict depends on a mutable field must re-run when that field
-    # mutates.
+    # `edited` re-runs the `closing-ref` gate when the PR title or body changes: both are
+    # what it judges, and an edit fires no other event ((internal ref)).
     types: [opened, reopened, ready_for_review, converted_to_draft, edited]
 
-permissions:
-  contents: read
+permissions: {}
 # ONE RUN PER PR WINS, AND IT IS THE NEWEST ((internal ref)). Every trigger here
 # can fire twice in quick succession -- `edited` made that ordinary fleet-wide
 # ((internal ref)) -- and without a group the LOSER writes last: the card or the
