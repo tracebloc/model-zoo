@@ -35,11 +35,11 @@ statement (internal ref) needed and nobody was making.
 
 The accepted set is DERIVED, not transcribed
 --------------------------------------------
-``tests/contracts/tracebloc_backend/model_type_choices.v1.json`` is generated
-from the backend's ``MODEL_TYPE_CHOICES`` by ``ast``, at a pinned ref, with the
-generator recorded in the sibling README. A hand-copied list is how the OD
-vocabulary drift shipped in the first place (the OD vocabulary-drift incident), and it would rot
-here the same way.
+``tests/contracts/tracebloc_backend/model_type_choices.v1.json`` is derived
+from ``enums.model_type`` of the backend's published ``shared_enums.v1.json``,
+at a pinned commit, by ``tools/contract_copies.py`` (see the sibling README).
+A hand-copied list is how the OD vocabulary drift shipped in the first place
+(the OD vocabulary-drift incident), and it would rot here the same way.
 
 Note what the refresh caught, because it is the reason the pin is recorded: a
 locally stale backend checkout still offered ``hf_transformer``, which
@@ -101,8 +101,8 @@ ACCEPTED = frozenset(v.strip().lower() for v in _CONTRACT["accepted_model_type_v
 
 #: ``""`` is STORED, not refused — the field is ``blank=True`` and
 #: ``ExperimentSerializer.validate_model_type`` coerces falsy to ``default``.
-#: Most templates in this zoo declare it. Kept as a contract flag rather than a
-#: constant here so the vendored file stays the single source of that fact.
+#: Most templates in this zoo declare it. Derived from the published
+#: ``blank_allowed``, so the vendored file stays the single source of that fact.
 BLANK_ACCEPTED = bool(_CONTRACT["blank_is_accepted"])
 
 #: Values a producer has actually shipped that the ChoiceField refuses, so a
