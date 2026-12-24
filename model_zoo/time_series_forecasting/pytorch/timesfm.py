@@ -1,4 +1,4 @@
-"""TimesFM 2.0 (Google, 2024-2025). Decoder-only time-series foundation model; Chronos's main competitor and the leading zero-shot forecaster on GIFT-Eval as of 2025. Select LoRA-only fine-tuning in the training plan so federated averaging only syncs the adapter. A thin wrapper exposes the zoo's (B, L, N) → (B, H, N) tensor contract by flattening multivariate input to per-channel univariate calls.
+"""TimesFM 2.0 (Google, 2024-2025). Decoder-only time-series foundation model; Chronos's main competitor and the leading zero-shot forecaster on GIFT-Eval as of 2025. Select LoRA-only fine-tuning in the training plan so federated averaging only syncs the adapter. Univariate: a thin wrapper maps (B, L, N) → (B, H, N) per channel, and the platform's forecasting trainer needs N = 1.
 
 Offline variant: the architecture is built from the inlined config below —
 no hub model id, no config fetch, no download at build time, so the template

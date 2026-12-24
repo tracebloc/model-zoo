@@ -35,6 +35,8 @@ class MyModel(nn.Module):
         self.time_mix = nn.ModuleList([_MLPBlock(sequence_length) for _ in range(n_blocks)])
         self.chan_mix = nn.ModuleList([_MLPBlock(num_feature_points) for _ in range(n_blocks)])
         self.head = nn.Linear(sequence_length, forecast_horizon)
+        # The target is not an input channel: map the channels' forecasts to it.
+        self.to_target = nn.Linear(num_feature_points, 1)
 
     def forward(self, past_values, *args, **kwargs):
         # past_values: (B, L, N)
@@ -43,4 +45,4 @@ class MyModel(nn.Module):
             x = tm(x.transpose(1, 2)).transpose(1, 2)  # time mixing
             x = cm(x)  # channel mixing
         out = self.head(x.transpose(1, 2))  # (B, N, H)
-        return out.transpose(1, 2)
+        return self.to_target(out.transpose(1, 2)).squeeze(-1)  # (B, H)
