@@ -1,4 +1,9 @@
-"""SurvTRACE (2022, mainstream by 2025). Transformer-based survival with competing-risks support; standard deep-survival baseline alongside DeepSurv/DeepHit. LayerNorm only → federated-safe."""
+"""SurvTRACE (2022, mainstream by 2025). Transformer-based survival with competing-risks support; standard deep-survival baseline alongside DeepSurv/DeepHit. LayerNorm only → federated-safe.
+
+The head predicts a probability mass over `num_durations` time bins and the model
+returns one risk score per row, shape (B, 1): minus the expected bin. The platform
+trains PyTorch time-to-event templates with the Cox partial likelihood on that score.
+"""
 import torch
 import torch.nn as nn
 
@@ -18,6 +23,7 @@ class MyModel(nn.Module):
     def __init__(self, num_feature_points=num_feature_points,
                  num_durations=_NUM_DURATIONS, d_model=64, n_heads=4, n_layers=2):
         super().__init__()
+        self.register_buffer("bins", torch.arange(num_durations, dtype=torch.float32), persistent=False)
         # Per-feature token embedding (numerical features only)
         self.feat_embed = nn.Linear(1, d_model)
         self.cls = nn.Parameter(torch.randn(1, 1, d_model) * 0.02)
@@ -36,4 +42,5 @@ class MyModel(nn.Module):
         cls = self.cls.expand(x.size(0), -1, -1)
         h = torch.cat([cls, tok], dim=1) + self.pos
         h = self.encoder(h)
-        return self.head(self.norm(h[:, 0]))  # discrete-time hazards logits
+        pmf = self.head(self.norm(h[:, 0])).softmax(dim=-1)  # (B, num_durations)
+        return -(pmf @ self.bins).unsqueeze(-1)  # (B, 1) risk: earlier expected bin, higher risk

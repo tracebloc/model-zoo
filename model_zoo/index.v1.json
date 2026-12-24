@@ -1975,7 +1975,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 610584,
+      "params": 610594,
       "averageable": true
     },
     {
@@ -2005,7 +2005,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 84312,
+      "params": 84322,
       "averageable": true
     },
     {
@@ -2020,7 +2020,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 404120,
+      "params": 404130,
       "averageable": true
     },
     {
@@ -2065,7 +2065,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 1428312,
+      "params": 248472,
       "averageable": true
     },
     {
@@ -2080,7 +2080,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 227661,
+      "params": 227671,
       "averageable": true
     },
     {
