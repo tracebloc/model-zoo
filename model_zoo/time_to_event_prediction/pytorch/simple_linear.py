@@ -11,9 +11,9 @@ num_feature_points = 12
 
 
 class MyModel(nn.Module):
-    def __init__(self):
+    def __init__(self, num_feature_points=num_feature_points):
         super(MyModel, self).__init__()
-        self.linear = nn.Linear(12, 1)
+        self.linear = nn.Linear(num_feature_points, 1)
         
     def forward(self, x):
         # Return shape (batch_size, 1) - don't squeeze to avoid scalar when batch_size=1
