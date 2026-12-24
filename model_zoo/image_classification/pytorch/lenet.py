@@ -26,7 +26,8 @@ class MyModel(nn.Module):
             nn.ReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
-        self.fc = nn.Linear(16 * 53 * 53, 120)
+        side = ((image_size - 4) // 2 - 4) // 2  # two 5x5 valid convs, each followed by a 2x pool
+        self.fc = nn.Linear(16 * side * side, 120)
         self.relu = nn.ReLU()
         self.fc1 = nn.Linear(120, 84)
         self.relu1 = nn.ReLU()

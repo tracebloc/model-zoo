@@ -11,10 +11,10 @@ num_feature_points = 12
 
 
 class MyModel(nn.Module):
-    def __init__(self):
+    def __init__(self, num_feature_points=num_feature_points):
         super(MyModel, self).__init__()
         self.network = nn.Sequential(
-            nn.Linear(12, 64),  # FIXED: was 17, must match num_feature_points
+            nn.Linear(num_feature_points, 64),
             nn.ReLU(),
             nn.Dropout(0.2),
             nn.Linear(64, 32),
