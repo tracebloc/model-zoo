@@ -10,7 +10,8 @@ name: Published SDK
 #       tell a user to upload is in this zoo, as the index names it.
 #
 # The SDK with its pytorch extra is ci.yml's `sdk-upload` job. Not a required check: the
-# notebook and the docs change outside this repo, so a red here can be theirs. Each test
+# notebook and the docs change outside this repo, so a red here can be theirs, and the
+# weekly run below finds such a change between this repo's own pull requests. Each test
 # skips unless its variable below is set, and fails, never skips, on an input it cannot read.
 
 on:
@@ -43,6 +44,10 @@ on:
       - '.github/requirements/test.txt'
       - '.github/workflows/published-sdk.yml'
       - '.python-version'
+  schedule:
+    # Wednesdays 06:29 UTC, off the on-the-hour spike. A scheduled run installs the SDK
+    # sdk.txt pins, like a pull request's, not the newest release.
+    - cron: '29 6 * * 3'
   workflow_dispatch:
 
 permissions:
