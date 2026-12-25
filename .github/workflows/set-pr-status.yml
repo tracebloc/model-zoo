@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/set-pr-status.yml`
 # (blob 521c54c7d2adfbe0b6585eac28e3d6d8446fdca4) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/set-pr-status-caller.yml` (blob 2b1d9633fcdf0da0f19c0582bce5f746cfe1da7c), the file every
+# `.github/caller-templates/set-pr-status-caller.yml` (blob 79d8de63a1888e45c0479b88f1cca60b0a3d0371), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -89,7 +89,7 @@ name: Set PR card Status on project
 on:
   pull_request:
     # `edited` re-runs the `closing-ref` gate when the PR title or body changes: both are
-    # what it judges, and an edit fires no other event ((internal ref)).
+    # what it judges, and an edit fires no other event.
     types: [opened, reopened, ready_for_review, converted_to_draft, edited]
 
 permissions: {}
