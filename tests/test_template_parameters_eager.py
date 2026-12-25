@@ -51,10 +51,7 @@ TOKEN_ID_CEILING = 30
 
 #: Templates whose forward pass fails for a reason of their own, so the check cannot run.
 #: Strict: once one is fixed its entry goes red and must be removed.
-FORWARD_BROKEN = {
-    # TODO(tracebloc/model-zoo#709): the head expects 256 channels, the backbone gives 768.
-    "semantic_segmentation/pytorch/sam2": RuntimeError,
-}
+FORWARD_BROKEN: dict[str, type[BaseException]] = {}
 
 
 def _pytorch_rows() -> list[dict]:
