@@ -86,8 +86,10 @@ class MyModel(nn.Module):
         self.backbone = AutoModel.from_config(config)
         for p in self.backbone.parameters():
             p.requires_grad = False
-        # Hiera image encoder outputs C=256 feature map at stride 16
-        self.head = nn.Conv2d(256, num_classes, kernel_size=1)
+        # forward feeds the head last_hidden_state, the Hiera backbone's last stage
+        # (stride 32); its width is backbone_channel_list[0], read from the config.
+        in_channels = self.backbone.config.backbone_channel_list[0]
+        self.head = nn.Conv2d(in_channels, num_classes, kernel_size=1)
         self._out_size = image_size
 
     def forward(self, x):
