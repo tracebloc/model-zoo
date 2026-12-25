@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-pass-comment.yml`
 # (blob 28399c3229203d71fe13e4f22d05942fca7e1b6c) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/fr-pass-comment-caller.yml` (blob 99a9ad4a028bd4a1cb6dcfd266c065a9755a4994), the file every
+# `.github/caller-templates/fr-pass-comment-caller.yml` (blob f6565f6da81cf102a81d92c933624931ef5df6d3), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
