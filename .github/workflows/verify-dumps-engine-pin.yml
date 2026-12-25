@@ -10,8 +10,8 @@ name: Verify dumps against engine pin
 
 # THERE ARE TWO MIRRORS OF THE ENGINE'S PIN, and for a long time this gate
 # watched only one (internal ref). `tools/requirements-engine-pin.txt` is what prep and
-# `verify-dumps` install; `.github/requirements/pytorch.txt` is what ci.yml's
-# REQUIRED `test-pytorch` job installs, and its own header carries the rule —
+# `verify-dumps` install; `.github/requirements/pytorch.txt` is what tests.yml's
+# `test-pytorch` job installs, and its own header carries the rule —
 # "Bump these together with the engine's pins, never ahead of them". Nothing
 # enforced that header: the `paths:` lists below did not name the file, so a
 # lone bump there fired no job, and the guard step had a single `--mirror`
@@ -27,7 +27,7 @@ name: Verify dumps against engine pin
 # on the develop push (the paths
 # below), on the weekday schedule and by dispatch. A pin bump that drifts from
 # the engine shows red on the develop push that lands it; a pull request's own
-# copy of the checker still runs in ci.yml's tests. The pull-request branches
+# copy of the checker still runs in tests.yml's suites. The pull-request branches
 # below (`github.base_ref`, `github.event_name == 'pull_request'`) are dormant,
 # and keep their guards: these jobs hold tokens, so they stay safe should a
 # pull_request trigger come back.
@@ -83,7 +83,7 @@ jobs:
   #    step-output files, readable by any code in the job, so the checker is
   #    `tools/` at the merge base (develop itself on push and schedule),
   #    extracted outside the checkout. The PR's mirrors are read as data only.
-  #    A PR's own copy of the checker runs in ci.yml's tests instead.
+  #    A PR's own copy of the checker runs in tests.yml's suites instead.
   #
   #    NOTHING FROM THE ENGINE LEAVES HERE. This repo is public, and so are its
   #    run logs and artifacts. The checker's report names engine files and

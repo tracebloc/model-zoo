@@ -11,10 +11,10 @@
 #                   that runs `make pre-push` (skip once with --no-verify).
 #
 # CI first: the laptop keeps only the fast kinds (the toolchain preflight and
-# ruff); the test suite runs on GitHub, in ci.yml's pytest jobs.
+# ruff); the test suite runs on GitHub, in tests.yml's pytest jobs.
 #
-# This file is a THIN WRAPPER over ci.yml. It introduces no new tool,
-# no new config and no new rule. When ci.yml changes, change the
+# This file is a THIN WRAPPER over ci.yml and tests.yml. It introduces no
+# new tool, no new config and no new rule. When either changes, change the
 # matching line here.
 #
 # Uses whatever python/pytest is on PATH, i.e. your active virtualenv.
@@ -31,7 +31,7 @@ PYTEST ?= $(PYTHON) -m pytest
 # comment promises would silently not be the thing that ran. (Bugbot,
 # (internal ref).)
 
-# ci.yml fans the same `pytest tests/` out across three framework
+# tests.yml fans the same `pytest tests/` out across three framework
 # environments. Locally you install one; FRAMEWORK picks which
 # .github/requirements/<name>.txt `make setup` installs.
 FRAMEWORK ?= pytorch
@@ -67,7 +67,7 @@ help:
 #   lint    ci.yml's `ruff` job runs `make lint`.
 # The hook runs guard-toolchain itself, before this target, and lets the push
 # through when the toolchain is missing; so it is not named here. The tests
-# (`make test`) run only on GitHub: ci.yml's pytest jobs, once per framework env.
+# (`make test`) run only on GitHub: tests.yml's pytest jobs, once per framework env.
 .PHONY: pre-push
 pre-push: lint
 	@echo "==> pre-push: green (the tests run in CI)"
@@ -146,8 +146,8 @@ include .github/install-hooks.mk
 lint:
 	$(PYTHON) -m ruff check --select=F401,F821,E9 model_zoo/
 
-# test: ci.yml's `pytest tests/` (one framework env at a time locally). Like
-# ci.yml, it deselects the mutation rows: `mutation-nightly` runs them.
+# test: tests.yml's `pytest tests/` (one framework env at a time locally). Like
+# tests.yml, it deselects the mutation rows: `mutation-nightly` runs them.
 .PHONY: test
 test:
 	$(PYTEST) tests/ -q
