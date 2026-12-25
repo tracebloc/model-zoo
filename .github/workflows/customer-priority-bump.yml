@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/customer-priority-bump.yml`
 # (blob 6a87494985fbd053bc6e9cf276accb82fe27d132) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/customer-priority-bump-caller.yml` (blob 78741351ed82ff6110bccf904c5b91c840f79903), the file every
+# `.github/caller-templates/customer-priority-bump-caller.yml` (blob 010cd7a33c40dda1a290e22758970d781b51336c), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
