@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/kanban-closure-router.yml`
 # (blob 7e88b2df3482f6fdba05352102924047168dbdae) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/kanban-closure-caller.yml` (blob a81e2a9636d9297b265a0b2f15f92fd8162298b7), the file every
+# `.github/caller-templates/kanban-closure-caller.yml` (blob 3db5ee38157a71b2b0acbda730a5b865988db9a6), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the

@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/advance-deploy-env.yml`
 # (blob d8b600354e8ea5dbc45aac6f543823de295b25a7) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/advance-deploy-env-caller.yml` (blob 9769fe28eae0321003d18c0ca1e4733e69e4896f), the file every
+# `.github/caller-templates/advance-deploy-env-caller.yml` (blob da7a05b2347e67d7ac1375eb41fd0ac89e9bf373), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
