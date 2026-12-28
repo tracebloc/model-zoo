@@ -8,9 +8,9 @@ Most models come in two flavors:
 
 ## Start here
 
-**New to keypoint detection?** Use [`pytorch/hrnet_heatmap.py`](pytorch/hrnet_heatmap.py). State-of-the-art accuracy on pose estimation benchmarks; well-understood architecture.
+**New to keypoint detection?** Use [`pytorch/hrnet_heatmap.py`](pytorch/hrnet_heatmap.py) (HRNet Heatmap small). A small network (~1.6M parameters) with heatmap output, good for a first run. It is much smaller and simpler than the published HRNet.
 
-For a lighter/faster baseline, use [`pytorch/resnet_sppe.py`](pytorch/resnet_sppe.py) (Single-Person Pose Estimator on a ResNet-50 backbone).
+For a larger model, use [`pytorch/resnet_sppe.py`](pytorch/resnet_sppe.py) (Single-Person Pose Estimator on a ResNet-50 backbone, ~24M parameters).
 
 ## Models
 
@@ -18,10 +18,9 @@ For a lighter/faster baseline, use [`pytorch/resnet_sppe.py`](pytorch/resnet_spp
 
 | Model | When to pick |
 |---|---|
-| [`hrnet_heatmap.py`](pytorch/hrnet_heatmap.py) | State-of-the-art pose accuracy |
 | [`hrnet.py`](pytorch/hrnet.py) | HRNet with direct regression |
 | [`alphapose.py`](pytorch/alphapose.py) | AlphaPose-style SimpleBaseline, configurable backbone |
-| [`resnet_sppe.py`](pytorch/resnet_sppe.py) | Lightweight SPPE on ResNet-50 |
+| [`resnet_sppe.py`](pytorch/resnet_sppe.py) | SPPE on ResNet-50 |
 | [`faster_rcnn_sppe.py`](pytorch/faster_rcnn_sppe.py) | SPPE on Faster R-CNN backbone; reuses detection features |
 
 ### Classical baselines
@@ -43,6 +42,8 @@ For a lighter/faster baseline, use [`pytorch/resnet_sppe.py`](pytorch/resnet_spp
 | Model | Notes |
 |---|---|
 | [`resnet_50.py`](pytorch/resnet_50.py) | SimpleBaseline on ResNet-50 |
+| [`hrnet_heatmap.py`](pytorch/hrnet_heatmap.py) | HRNet Heatmap small: plain convolutions, heatmap output, ~1.6M parameters |
+| [`sapiens.py`](pytorch/sapiens.py) | ViT-MAE Base (pose): general ImageNet pretraining, not Meta's Sapiens |
 
 ## Dataset expectations
 
