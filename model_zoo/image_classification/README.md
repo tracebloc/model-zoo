@@ -23,7 +23,7 @@ Categorize images into predefined labels. Every model outputs `(B, num_classes)`
 | [`vit.py`](pytorch/vit.py) | ~86M | ViT backbone + custom head (HuggingFace) |
 | [`vit_google.py`](pytorch/vit_google.py) | ~86M | Pretrained ViT classifier (HuggingFace) |
 | [`simple_cnn.py`](pytorch/simple_cnn.py) | — | Minimal CNN; pedagogical starting point |
-| [`lenet.py`](pytorch/lenet.py) | — | 1998 historical baseline; teaching only |
+| [`lenet.py`](pytorch/lenet.py) | ~5.4M | LeNet style CNN: the 1998 layout on 224px images; teaching only |
 | [`multichannel_cnn.py`](pytorch/multichannel_cnn.py) | ~24K | Images with 1 to 64 channels (multispectral, multiplexed TIFF stacks); takes its `input_channels` from the dataset |
 
 ## Dataset expectations
