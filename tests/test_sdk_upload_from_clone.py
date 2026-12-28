@@ -138,7 +138,7 @@ def _skip_unbuildable(row: dict) -> None:
 def test_the_index_names_every_template_and_every_folder_zip() -> None:
     # Fails closed: an empty index or a rule that found no folder would make
     # every parametrized test below vanish while this module stayed green.
-    assert len(ROWS) == len(CONSTS) > 0
+    assert len(ROWS) == len(build_index.listed(build_index.discover())) > 0
     zips = {r["upload"] for r in ROWS if r["upload"].endswith(".zip")}
     assert zips == {
         build_folder_zips.zip_path(f).relative_to(MODEL_ROOT).as_posix() for f in FOLDERS
