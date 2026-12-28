@@ -88,6 +88,8 @@ CONSTS = {
     str(path.relative_to(MODEL_ROOT).with_suffix("")): (path, consts)
     for path, consts in build_index.discover()
 }
+#: The templates the index leaves out: a clone still holds them, so they still upload.
+UNLISTED_ROWS = [build_index.static_row(*CONSTS[id_]) for id_ in sorted(build_index.UNLISTED)]
 FOLDERS = build_folder_zips.folders()
 
 
@@ -97,6 +99,10 @@ def _ids(row: dict) -> str:
 
 def _pytorch_rows() -> list[dict]:
     return [r for r in ROWS if r["framework"] == "pytorch"]
+
+
+def _unlisted_pytorch_rows() -> list[dict]:
+    return [r for r in UNLISTED_ROWS if r["framework"] == "pytorch"]
 
 
 def _full_check_rows() -> list[dict]:
@@ -138,7 +144,8 @@ def _skip_unbuildable(row: dict) -> None:
 def test_the_index_names_every_template_and_every_folder_zip() -> None:
     # Fails closed: an empty index or a rule that found no folder would make
     # every parametrized test below vanish while this module stayed green.
-    assert len(ROWS) == len(CONSTS) > 0
+    assert ROWS
+    assert sorted(r["id"] for r in ROWS + UNLISTED_ROWS) == sorted(CONSTS)
     zips = {r["upload"] for r in ROWS if r["upload"].endswith(".zip")}
     assert zips == {
         build_folder_zips.zip_path(f).relative_to(MODEL_ROOT).as_posix() for f in FOLDERS
@@ -146,7 +153,7 @@ def test_the_index_names_every_template_and_every_folder_zip() -> None:
     assert zips, "no folder template in the index"
 
 
-@pytest.mark.parametrize("row", ROWS, ids=_ids)
+@pytest.mark.parametrize("row", ROWS + UNLISTED_ROWS, ids=_ids)
 def test_the_sdk_resolves_the_upload_path(row: dict) -> None:
     upload = MODEL_ROOT / row["upload"]
     stem, suffix = upload.stem, upload.suffix
@@ -155,7 +162,7 @@ def test_the_sdk_resolves_the_upload_path(row: dict) -> None:
         assert (name, model_path, ext) == (stem, str(upload), suffix), given
 
 
-@pytest.mark.parametrize("row", _pytorch_rows(), ids=_ids)
+@pytest.mark.parametrize("row", _pytorch_rows() + _unlisted_pytorch_rows(), ids=_ids)
 def test_the_sdk_general_checks_pass(row: dict, tmp_path: pathlib.Path) -> None:
     _skip_unbuildable(row)
     target, _tokenizer = _clone_copy(row, tmp_path)
