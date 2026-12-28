@@ -1,6 +1,6 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
-# Public-safe copy of `.github/workflows/add-to-kanban.yml` (blob 107e56bf61147bc1330ebb80ad406b887a9e9956) for a PUBLIC repo:
+# Public-safe copy of `.github/workflows/add-to-kanban.yml` (blob 4fceef7aa761c7fcb0a9c31086c3bead65a6ef0e) for a PUBLIC repo:
 # the same workflow, byte for byte, except that its comments are scrubbed as
 # described below. Private repos carry the original; the conformance audit
 # compares a public repo's copy against THIS file and a private repo's
@@ -64,8 +64,11 @@ jobs:
       # This workflow also fires on DEPENDABOT PRs, which GitHub gates on a separate
       # secret scope -- both app secrets are set there too, or Dependabot PRs would
       # stop reaching the board with `Input required and not supplied`.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
-        id: app-token
+        id: app-token-try1
+        continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
@@ -125,6 +128,31 @@ jobs:
           permission-issues: read
           permission-pull-requests: read
           permission-organization-projects: write
+      - name: Mint an installation token, retry 1
+        id: app-token-try2
+        if: steps.app-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint an installation token, retry 2
+        id: app-token
+        if: steps.app-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
 
       # Two adds of one item race when a filer or session puts its own ticket on the
       # board, and GitHub refuses the loser with "Content already exists in this
@@ -135,7 +163,7 @@ jobs:
         continue-on-error: true
         with:
           project-url: ${{ env.PROJECT_URL }}
-          github-token: ${{ steps.app-token.outputs.token }}
+          github-token: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
 
       # A failed add passes only if a re-read on the same App token finds this issue or PR
       # in a card on the board added in the last 15 minutes: the race's winner. Every read is
@@ -143,7 +171,7 @@ jobs:
       - name: Pass a failed add only if the card is on the board
         if: steps.add.outcome == 'failure'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
           NODE_ID: ${{ github.event.issue.node_id || github.event.pull_request.node_id }}
         run: |
           set -euo pipefail
