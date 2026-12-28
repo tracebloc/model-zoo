@@ -94,7 +94,8 @@ jobs:
   # one-file template's .py, a folder template's flat .zip. The SDK is pinned in
   # .github/requirements/sdk.txt and installed only here; the module skips in
   # every other job unless MODEL_ZOO_SDK_UPLOAD=1, and with it set a missing SDK
-  # is a collection error, not a skip.
+  # is a collection error, not a skip. tests/test_forecasting_trainable.py runs the
+  # SDK's forecasting Trainable check on every forecasting template the same way.
   sdk-upload:
     timeout-minutes: 45
     runs-on: ubuntu-latest
@@ -116,7 +117,7 @@ jobs:
       - name: The pinned SDK's upload checks pass on every template as cloned
         env:
           MODEL_ZOO_SDK_UPLOAD: "1"
-        run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py -v
+        run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py tests/test_forecasting_trainable.py -v
 
   # ── The category gate: model_zoo/ against the ingestor's published enum ──
   #
