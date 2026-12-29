@@ -39,8 +39,15 @@ INDEX = "model_zoo/index.v1.json"
 ARCHIVE = "archive"
 INDEX_VERSION = 1
 ENDPOINT = "ready-made-models/publish/"
-#: A busy check answers 503; it is asked again at most this many times.
+#: The backend's busy answers: 429 when it is at capacity, 503 when its model
+#: checks are. Neither published anything, so the template is sent again.
+BUSY = (429, 503)
+#: A busy backend is asked again at most this many times.
 RETRIES = 3
+#: The shortest wait before the first retry, doubled for each one after it.
+#: ``Retry-After`` can ask for a longer wait, up to ``MAX_WAIT_S``.
+WAIT_S = 5
+MAX_WAIT_S = 60
 TIMEOUT_S = 600
 
 #: The template's tokenizer declaration: a bare file name beside it.
@@ -173,6 +180,14 @@ def send(request: urllib.request.Request) -> tuple[int, dict, dict]:
     return status, headers, body if isinstance(body, dict) else {}
 
 
+def retry_wait(headers: dict, attempt: int) -> float:
+    """Seconds to wait before retry ``attempt`` (from 0). A ``Retry-After`` that
+    is not whole seconds counts as absent."""
+    asked = str(headers.get("Retry-After") or "").strip()
+    seconds = int(asked) if re.fullmatch(r"[0-9]+", asked) else 0
+    return float(min(max(seconds, WAIT_S * 2**attempt), MAX_WAIT_S))
+
+
 def publish(
     url: str,
     token: str,
@@ -193,8 +208,8 @@ def publish(
             status, headers, body = transport(request)
         except (urllib.error.URLError, OSError) as error:
             return False, f"error      {item.id}: {error}"
-        if status == 503 and attempt < RETRIES:
-            sleep(float(headers.get("Retry-After") or 5))
+        if status in BUSY and attempt < RETRIES:
+            sleep(retry_wait(headers, attempt))
             continue
         break
     if status == 200 and body.get("outcome") in ("created", "unchanged"):
