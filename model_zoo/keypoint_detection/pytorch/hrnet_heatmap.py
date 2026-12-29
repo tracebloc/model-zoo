@@ -1,4 +1,9 @@
-"""HRNet with heatmap output. Usually the strongest choice in this directory."""
+"""HRNet Heatmap small: four 3x3 convolutions at full input resolution and one heatmap per keypoint, ~1.6M params. Pick for a small first heatmap model.
+
+Not the published HRNet (Sun et al., CVPR 2019), whose usual pose model has about
+28.5 million weights: this one has a single branch, no parallel resolutions and no
+pretrained weights, so do not expect that network's accuracy.
+"""
 import torch
 import torch.nn as nn
 
