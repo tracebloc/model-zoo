@@ -34,11 +34,10 @@ def test_the_pin_file_names_one_engine_commit():
     assert re.fullmatch(r"[0-9a-f]{40}", sync.read_pin())
 
 
-def test_the_copy_says_which_commit_it_was_written_from():
-    head = (REPO_ROOT / sync.COPY).read_text(encoding="utf-8").splitlines()[:3]
-    assert any(sync.read_pin() in line for line in head), (
-        f"{sync.COPY} was not written at the commit {sync.PIN_FILE} names; run tools/sync_engine_pins.py"
-    )
+def test_the_copy_is_what_the_tool_writes_for_its_pins():
+    """A line the tool would not write, a commit included, is a change the bump would open a PR for."""
+    copy = REPO_ROOT / sync.COPY
+    assert copy.read_text(encoding="utf-8") == sync.render(_pins(copy)), f"re-run tools/sync_engine_pins.py for {sync.COPY}"
 
 
 def test_the_copy_is_not_empty():

@@ -57,10 +57,9 @@ def test_print_pin_prints_the_sha_alone(repo, capsys):
     assert capsys.readouterr().out == PIN + "\n"
 
 
-def test_write_then_check_agrees_and_names_the_pin(repo, engine):
+def test_write_then_check_agrees(repo, engine):
     assert _run(repo, "--engine-root", str(engine)) == 0
     text = (repo / sync.COPY).read_text()
-    assert PIN in text.splitlines()[1]
     assert _exact_pins(text) == _mirror_pins()
     assert _run(repo, "--check", "--engine-root", str(engine)) == 0
 
@@ -69,6 +68,15 @@ def test_the_write_is_byte_deterministic(repo, engine):
     _run(repo, "--engine-root", str(engine))
     first = (repo / sync.COPY).read_bytes()
     _run(repo, "--engine-root", str(engine))
+    assert (repo / sync.COPY).read_bytes() == first
+
+
+def test_a_moved_pin_with_equal_engine_pins_leaves_the_copy_byte_identical(repo, engine):
+    assert _run(repo, "--engine-root", str(engine)) == 0
+    first = (repo / sync.COPY).read_bytes()
+    (repo / sync.PIN_FILE).write_text(f"# the pin\n{'b' * 40}\n")
+    assert sync.read_pin(repo) == "b" * 40
+    assert _run(repo, "--engine-root", str(engine)) == 0
     assert (repo / sync.COPY).read_bytes() == first
 
 
