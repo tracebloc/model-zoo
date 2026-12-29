@@ -132,15 +132,33 @@ def test_a_refusal_fails_the_run_after_the_rest(zoo, monkeypatch, capsys):
     assert "refused    text_classification/pytorch/net: no" in capsys.readouterr().out
 
 
-def test_a_busy_backend_is_asked_again_after_retry_after(zoo):
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_busy_backend_is_asked_again_after_retry_after(zoo, status):
     slept = []
     item = tool.template(zoo, tool.index_rows(zoo)[0])
-    backend = Backend((503, {"Retry-After": "7"}, {}), ok())
+    backend = Backend((status, {"Retry-After": "7"}, {}), ok())
     assert tool.publish(URL, "t", item, backend, slept.append)[0]
     assert slept == [7.0]
-    always_busy = Backend(*[(503, {}, {})] * (tool.RETRIES + 1))
+    assert backend.requests[0].data == backend.requests[1].data
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_backend_that_stays_busy_is_an_error_after_the_last_retry(zoo, status):
+    slept = []
+    item = tool.template(zoo, tool.index_rows(zoo)[0])
+    always_busy = Backend(*[(status, {"Retry-After": "1"}, {})] * (tool.RETRIES + 1))
     published, line = tool.publish(URL, "t", item, always_busy, slept.append)
-    assert not published and "HTTP 503" in line
+    assert not published and f"HTTP {status}" in line
+    assert always_busy.answers == []
+    assert slept == [5.0, 10.0, 20.0]
+
+
+@pytest.mark.parametrize(
+    "asked, wait",
+    [(None, 5.0), ("1", 5.0), ("30", 30.0), ("86400", 60.0), ("nan", 5.0), ("Tue, 29 Dec 2026 06:00:00 GMT", 5.0)],
+)
+def test_the_wait_is_bounded_and_an_unreadable_retry_after_counts_as_absent(asked, wait):
+    assert tool.retry_wait({} if asked is None else {"Retry-After": asked}, 0) == wait
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 500])
