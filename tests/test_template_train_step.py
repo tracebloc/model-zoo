@@ -93,6 +93,12 @@ def _tabular_classification(torch, m):
     return (x,), y, torch.nn.functional.cross_entropy
 
 
+def _tabular_regression(torch, m):
+    x = torch.randn(8, m.num_feature_points)
+    x[0, 0] = float("nan")  # the platform's tables carry missing values
+    return (x,), torch.randn(8, m.output_classes), torch.nn.functional.mse_loss
+
+
 def _time_series_classification(torch, m):
     n = max(4, m.output_classes)  # every class, the last included, appears in the batch
     x = torch.randn(n, m.sequence_length, m.num_feature_points)
@@ -114,6 +120,7 @@ TORCH_CASES = {
     "semantic_segmentation/pytorch/unet.py": _semantic_segmentation,
     "text_classification/pytorch/simple_text.py": _text_classification,
     "tabular_classification/pytorch/fcn.py": _tabular_classification,
+    "tabular_regression/pytorch/fcn.py": _tabular_regression,
     "time_series_classification/pytorch/gru.py": _time_series_classification,
     "time_series_forecasting/pytorch/gru.py": _time_series_forecasting,
 }

@@ -1,4 +1,5 @@
 """1D CNN for tabular regression. Pick when feature order carries information."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -25,6 +26,7 @@ class SimpleCNN(nn.Module):
         self.relu = nn.ReLU()
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         x = x.unsqueeze(
             1
         )  # Add a channell dimension for Conv1D (batch_size, channels, input_size)

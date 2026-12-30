@@ -1,4 +1,5 @@
 """Linear survival model in PyTorch. Simplest deep-learning baseline; use to compare against lifelines."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -16,5 +17,6 @@ class MyModel(nn.Module):
         self.linear = nn.Linear(num_feature_points, 1)
         
     def forward(self, x):
+        x = torch.nan_to_num(x)
         # Return shape (batch_size, 1) - don't squeeze to avoid scalar when batch_size=1
         return self.linear(x)
