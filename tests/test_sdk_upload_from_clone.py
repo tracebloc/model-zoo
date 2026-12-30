@@ -30,9 +30,13 @@ Three depths, by cost:
   copy of the file in a temp directory, as ``upload_model`` makes them;
 * every folder template, plus the smallest PyTorch template of each category:
   the whole local upload check, ``validate_model_file(upload=False)`` -- the
-  task handler's checks and its training step on dummy data. Running it on
-  every template is not affordable on a CI runner (a ViT-scale template peaks
-  near 15 GB in the training step), so one per category stands in for the rest.
+  task handler's checks and its training step on dummy data;
+* every template of a category no other test trains (``TRAIN_FAMILIES``), plus
+  the image templates ``test_template_any_width.py`` cannot rebuild: that same
+  whole check, so each one takes a training step through the platform's own
+  task handler. The SDK caps the smoke batch at 2 (since 7.1.16), so the
+  heaviest (qwen2_5_0_5b) peaks near 10 GB. ci.yml's ``sdk-train`` job runs it
+  in one shard per family, chosen by ``MODEL_ZOO_SDK_TRAIN_FAMILIES``.
 
 And the reason the zips exist: a folder template's ``model.py`` uploaded on its
 own is refused for its missing ``loss.py``, naming a zip this zoo ships.
@@ -117,6 +121,65 @@ def _full_check_rows() -> list[dict]:
     return sorted(chosen.values(), key=_ids)
 
 
+#: Categories no other test trains, by the sdk-train shard that trains every template
+#: in them. The rest are trained elsewhere: tabular, image and time-series
+#: classification, forecasting and time-to-event by test_template_any_width.py (and
+#: forecasting again by test_forecasting_trainable.py), object detection by
+#: test_od_torchvision_family_train_step.py and this file's folder-template rows.
+TRAIN_FAMILIES = {
+    "text": {
+        "text_classification",
+        "token_classification",
+        "sentence_pair_classification",
+        "multi_label_text_classification",
+        "text_regression",
+        "embeddings",
+    },
+    "language_model": {"masked_language_modeling", "causal_language_modeling", "seq2seq"},
+    "vision": {"semantic_segmentation", "keypoint_detection"},
+}
+#: test_template_any_width.py trains every image template at a width other than its
+#: own, except these: their width is pinned, so they train here, at their own.
+_FIXED_WIDTH_IMAGE = {
+    id_
+    for id_ in _load("any_width_for_sdk", ROOT / "tests" / "test_template_any_width.py").FIXED_WIDTH
+    if id_.startswith("image_classification/")
+}
+#: The templates test_template_train_step.py already trains, by id.
+_TRAIN_STEP_IDS = {
+    rel.removesuffix(".py")
+    for rel in _load("train_step_for_sdk", ROOT / "tests" / "test_template_train_step.py").TORCH_CASES
+}
+TRAIN_FAMILIES_ENV = "MODEL_ZOO_SDK_TRAIN_FAMILIES"
+
+
+def _family_of(row: dict) -> str | None:
+    if row["id"] in _FIXED_WIDTH_IMAGE:
+        return "vision"
+    return next((f for f, cats in TRAIN_FAMILIES.items() if row["category"] in cats), None)
+
+
+def _selected_families(raw: str | None) -> set[str]:
+    """Unset: every family (a local run). Empty: none (the sdk-upload job)."""
+    if raw is None:
+        return set(TRAIN_FAMILIES)
+    chosen = {f.strip() for f in raw.split(",") if f.strip()}
+    unknown = chosen - set(TRAIN_FAMILIES)
+    assert not unknown, f"{TRAIN_FAMILIES_ENV} names no family {sorted(unknown)}"
+    return chosen
+
+
+def _train_rows() -> list[dict]:
+    """Every template of the selected families, but those already trained: by the
+    full check above or by test_template_train_step.py."""
+    families = _selected_families(os.environ.get(TRAIN_FAMILIES_ENV))
+    already = {r["id"] for r in _full_check_rows()} | _TRAIN_STEP_IDS
+    return sorted(
+        (r for r in _pytorch_rows() if _family_of(r) in families and r["id"] not in already),
+        key=_ids,
+    )
+
+
 def _clone_copy(row: dict, tmp_path: pathlib.Path) -> tuple[pathlib.Path, str | None]:
     """The upload file copied into ``tmp_path`` (the SDK extracts beside the
     file it is given, which must not be this checkout), and the tokenizer the
@@ -187,6 +250,35 @@ def test_the_whole_local_upload_check_passes(row: dict, tmp_path: pathlib.Path) 
     target, tokenizer = _clone_copy(row, tmp_path)
     handler = _validate(target, tokenizer)
     assert handler.validated, getattr(handler, "failure_reason", None)
+
+
+@pytest.mark.parametrize("row", _train_rows(), ids=_ids)
+def test_the_sdk_trains_every_template_of_its_family(row: dict, tmp_path: pathlib.Path) -> None:
+    """The whole local check, so a training step through the platform's task handler,
+    on every template of a category no other test trains (``TRAIN_FAMILIES``)."""
+    test_the_whole_local_upload_check_passes(row, tmp_path)
+
+
+def test_every_train_family_names_indexed_categories() -> None:
+    """A renamed category would empty its family and the shard would pass on nothing;
+    a family that took a category trained elsewhere would train it twice."""
+    indexed = {r["category"] for r in _pytorch_rows()}
+    for family, categories in TRAIN_FAMILIES.items():
+        assert categories <= indexed, f"{family}: no such category {sorted(categories - indexed)}"
+        assert {r["id"] for r in _pytorch_rows() if _family_of(r) == family}, family
+    widths = _load("any_width_for_sdk", ROOT / "tests" / "test_template_any_width.py").WIDTHS
+    claimed = set().union(*TRAIN_FAMILIES.values())
+    assert not claimed & set(widths), "test_template_any_width.py already trains these"
+    assert "object_detection" not in claimed
+    assert _FIXED_WIDTH_IMAGE, "test_template_any_width.py pins no image template's width"
+
+
+def test_the_family_selection_reads_unset_empty_and_named() -> None:
+    assert _selected_families(None) == set(TRAIN_FAMILIES)
+    assert _selected_families("") == set()
+    assert _selected_families("text, vision") == {"text", "vision"}
+    with pytest.raises(AssertionError, match="names no family"):
+        _selected_families("txt")
 
 
 @pytest.mark.parametrize("folder", FOLDERS, ids=lambda f: f.relative_to(MODEL_ROOT).as_posix())
