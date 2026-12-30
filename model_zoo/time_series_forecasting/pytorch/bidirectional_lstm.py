@@ -1,4 +1,5 @@
 """Bidirectional LSTM forecaster. Reads each sequence in both directions; good when future context matters during training."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -34,9 +35,11 @@ class BidirectionalLSTMForecaster(nn.Module):
     def forward(self, x):
         # Input shape: (batch_size, sequence_length, input_size)
         lstm_out, _ = self.lstm(x)
-        # Take the last output from the sequence
-        last_output = lstm_out[:, -1, :]
-        x = self.relu(self.fc1(last_output))
+        # Each direction's output once it has read the whole sequence: the last
+        # step of the forward one, the first step of the backward one.
+        forward_out = lstm_out[:, -1, :self.hidden_size]
+        backward_out = lstm_out[:, 0, self.hidden_size:]
+        x = self.relu(self.fc1(torch.cat([forward_out, backward_out], dim=1)))
         x = self.dropout(x)
         x = self.fc2(x)
         return x
