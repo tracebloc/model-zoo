@@ -8,7 +8,8 @@ model_type = "heatmap"
 main_class = "StackHourglass"
 # for this model image_size minimum value should be 64
 image_size = 64
-batch_size = 128
+# Sized to train within the smallest client's memory: see tools/template_memory.py.
+batch_size = 26
 output_classes = 1
 category = "keypoint_detection"
 num_feature_points = 16

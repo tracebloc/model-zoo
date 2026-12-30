@@ -66,7 +66,7 @@ def test_the_index_has_one_row_per_template_with_every_field() -> None:
     assert index["version"] == build_index.INDEX_VERSION
     ids = [row["id"] for row in index["templates"]]
     assert ids == sorted(ids) and len(ids) == len(set(ids))
-    assert len(ids) == len(build_index.discover())
+    assert len(ids) == len(build_index.listed(build_index.discover()))
     fields = {"id", "upload", "category", "framework", "model_type", "label", "batch"}
     fields |= {"forecast_window"}
     for row in index["templates"]:
@@ -83,6 +83,20 @@ def test_the_index_has_one_row_per_template_with_every_field() -> None:
             assert row["averageable"] is True, row["id"]
         else:
             assert row["params"] is None, row["id"]
+
+
+def test_an_unlisted_template_stays_in_the_zoo_without_a_row() -> None:
+    found = {build_index.template_id(path) for path, _ in build_index.discover()}
+    ids = {row["id"] for row in json.loads(build_index.INDEX_PATH.read_text())["templates"]}
+    assert build_index.UNLISTED
+    assert build_index.UNLISTED.keys() <= found
+    assert ids == found - build_index.UNLISTED.keys()
+
+
+def test_an_unlisted_id_that_is_no_template_is_refused(monkeypatch) -> None:
+    monkeypatch.setitem(build_index.UNLISTED, "semantic_segmentation/pytorch/gone", "x")
+    with pytest.raises(ValueError, match="names no template: semantic_segmentation/pytorch/gone"):
+        build_index.listed(build_index.discover())
 
 
 def test_every_averageable_estimator_resolves() -> None:
@@ -110,10 +124,61 @@ def test_every_averageable_estimator_resolves() -> None:
         ("logistic_regression", "Logistic Regression"),
         ("yolov8_s", "YOLOv8 S"),
         ("qwen2_5_0_5b", "Qwen2.5 0.5B"),
+        ("lenet", "LeNet style CNN"),
+        ("sapiens", "ViT-MAE Base (pose)"),
+        ("hrnet_heatmap", "HRNet Heatmap small"),
+        ("hrnet", "HRNet"),
     ],
 )
 def test_label_for(name: str, label: str) -> None:
     assert build_index.label_for(name) == label
+
+
+def test_no_two_templates_in_one_task_share_a_label() -> None:
+    """A picker lists one task's templates by label: two equal labels there
+    cannot be told apart."""
+    index = json.loads(build_index.INDEX_PATH.read_text())
+    seen: dict[tuple[str, str], str] = {}
+    shared = []
+    for row in index["templates"]:
+        key = (row["category"], row["label"])
+        if key in seen:
+            shared.append(f"{seen[key]} and {row['id']}: {row['label']!r}")
+        seen[key] = row["id"]
+    assert not shared, "labels shared within a task:\n" + "\n".join(shared)
+
+
+def test_every_framework_has_a_label() -> None:
+    assert set(build_index.FRAMEWORK_LABELS) == set(build_index.FRAMEWORK_IMPORT_NAME)
+
+
+def _row(id_: str, framework: str, label: str, category: str = "task") -> dict:
+    return {"id": id_, "category": category, "framework": framework, "label": label}
+
+
+def test_a_shared_label_names_each_library() -> None:
+    rows = [
+        _row("task/lifelines/cox_ph", "lifelines", "Cox PH"),
+        _row("task/scikit_survival/cox_ph", "scikit_survival", "Cox PH"),
+        _row("task/pytorch/deepsurv", "pytorch", "DeepSurv"),
+        _row("other/pytorch/cox_ph", "pytorch", "Cox PH", category="other"),
+    ]
+    build_index.distinct_labels(rows)
+    assert [row["label"] for row in rows] == [
+        "Cox PH (lifelines)",
+        "Cox PH (scikit-survival)",
+        "DeepSurv",
+        "Cox PH",
+    ]
+
+
+def test_a_label_the_library_cannot_separate_is_refused() -> None:
+    rows = [
+        _row("task/pytorch/mlp", "pytorch", "MLP"),
+        _row("task/pytorch/mlp/model", "pytorch", "MLP"),
+    ]
+    with pytest.raises(ValueError, match="both labelled 'MLP \\(PyTorch\\)'"):
+        build_index.distinct_labels(rows)
 
 
 def test_a_packaged_template_is_named_by_its_directory() -> None:

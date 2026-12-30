@@ -7,7 +7,8 @@ framework, `tools/` the scripts and guards that build and check them, `tests/` t
 
 ## Before you push
 
-`make check` runs the checks CI runs, and the pre-push hook runs it before every push.
+`make check` runs lint and `pytest tests/` in your one framework environment; CI runs the tests in
+three. The pre-push hook runs `make pre-push`, which is lint only, so run the tests yourself.
 `make setup` installs the hook in this clone, which covers every worktree of it, and
 `make hooks-status` says whether the installed hook is current.
 

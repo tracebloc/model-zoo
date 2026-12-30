@@ -121,33 +121,21 @@ jobs:
           path: _engine
           # Don't persist the token into _engine/.git/config either.
           persist-credentials: false
-          # THE SEARCH SPACE, NOT A FILE LIST (internal ref). These two
-          # patterns used to be two exact paths, `use_cases/requirements.txt`
-          # and `use_cases/requirements_cuda.txt`, and that pair WAS this
-          # repo's claim about which engine files carry a pin. It was wrong:
-          # the engine pins torch in five files and something a mirror mirrors
-          # in seven, and `use_cases/requirements_vision_cv_cuda.txt` — the
-          # torch version of the `cv:gpu` base image, which
-          # `Dockerfile.base.cv.gpu` greps its pin out of — was in neither
-          # path, so no gate here had ever compared a mirror against it. An
-          # unread source cannot disagree.
+          # THE ENGINE'S LOCKS, AND NOTHING ELSE. Every base image installs
+          # `pip install --require-hashes --no-deps -r /mnt/locks/<family>.txt`,
+          # so `locks/*.txt` is what the images really contain and the only
+          # true pin; `check_engine_pin_drift.py` reads exactly this space
+          # (`_ENGINE_SOURCE_GLOBS`, kept equal to this pattern by a test).
+          # The Dockerfiles and `use_cases/requirements*.txt` are not fetched:
+          # the checker used to derive the pin from them and recognised none
+          # of the hash-locked installs, so it exited 2 on every run.
           #
-          # So the whole space is fetched and `check_engine_pin_drift.py`
-          # DERIVES which of it pins anything (`_ENGINE_SOURCE_GLOBS`, kept
-          # equal to these patterns by a test). Fetching files that pin nothing
-          # is the point, not waste: the derivation has to be able to see that
-          # the three GPU Dockerfiles pin torch via a CUDA wheel index rather
-          # than a literal `pkg==ver`, and a candidate never fetched is
-          # indistinguishable from one that pins nothing.
-          #
-          # LEADING SLASHES ANCHOR THESE AT THE ENGINE'S ROOT. Non-cone sparse
-          # patterns are gitignore-style, where a pattern with no slash matches
-          # at ANY depth — `Dockerfile.base.*` unanchored would also pull a
-          # vendored `sub/Dockerfile.base.cpu`, which `Path.glob` on the
-          # consuming side would not then match.
+          # THE LEADING SLASH ANCHORS THE PATTERN AT THE ENGINE'S ROOT. Non-cone
+          # sparse patterns are gitignore-style, where a pattern with no slash
+          # matches at ANY depth, which `Path.glob` on the consuming side would
+          # not.
           sparse-checkout: |
-            /Dockerfile.base.*
-            /use_cases/requirements*.txt
+            /locks/*.txt
           sparse-checkout-cone-mode: false
       # ONE INVOCATION PER MIRROR, deliberately, rather than one multi-mirror
       # call: each verdict names the file it was handed, so a red job says
@@ -189,8 +177,8 @@ jobs:
             echo "::group::$mirror"
             report="$reports/$(printf '%s' "$mirror" | tr '/' '_').log"
             status=0
-            # `--engine-root`, NOT A LIST of `--engine` paths: the engine's
-            # source set is derived (`_ENGINE_SOURCE_GLOBS`), never hand-kept.
+            # `--engine-root`: the engine's pin is its `locks/*.txt`
+            # (`_ENGINE_SOURCE_GLOBS`), never a hand-kept list of files.
             python3 -I "$trusted/tools/check_engine_pin_drift.py" \
               --mirror "$mirror" \
               --engine-root _engine \

@@ -22,5 +22,5 @@ For long-horizon forecasting, try [`pytorch/tcn.py`](pytorch/tcn.py) (Temporal C
 ## Dataset expectations
 
 - **Input**: `(B, sequence_length, num_features)`.
-- **Output**: `(B, forecast_horizon, num_features)` (or similar, per model).
+- **Output**: `(B, forecast_horizon)`, the forecast of the `label` column, which is not one of the input features.
 - **`sequence_length`**, **`forecast_horizon`**: declared per model file, override for your use case.

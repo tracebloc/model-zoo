@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/code-quality.yml`
-# (blob 2d3f61db2e668bbd70ea138d2c0eef49fc5a657c) folded with the private source repo's own caller of it,
+# (blob f1127f11d736a97b7ded2174174e6cdbc80d2411) folded with the private source repo's own caller of it,
 # job `quality` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 784eceb2bec4993728e09adfc56d990878075adf of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -56,6 +56,14 @@
 # composite action a public repo cannot call; a public copy runs without the wait.
 # LEFT OUT by design: step `runner-linux` of job `required-checks`. It checks a rule that applies
 # to private repos only, so a public repo has nothing for it to check.
+# SWAPPED: step `Check out the shared checker` of job `format-early-close` fetches with a plain `actions/checkout`.
+# The fetch-repo composite action of the private source repo (git retries, then
+# the API tarball) cannot be used from a public repo, so this copy runs without the tarball:
+# a first attempt, a 20 s wait and a second attempt after a failure.
+# SWAPPED: step `Check out the shared checker` of job `required-checks` fetches with a plain `actions/checkout`.
+# The fetch-repo composite action of the private source repo (git retries, then
+# the API tarball) cannot be used from a public repo, so this copy runs without the tarball:
+# a first attempt, a 20 s wait and a second attempt after a failure.
 
 name: Code quality
 
@@ -295,6 +303,22 @@ jobs:
       - name: Check out the shared checker
         if: ${{ steps.gates.outputs.early_close == 'true' || steps.gates.outputs.format == 'true' || steps.gates.outputs.runtime_pins == 'true' || steps.gates.outputs.python == 'true' || steps.gates.outputs.shell == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: check-out-the-shared-checker-first-attempt
+        continue-on-error: true
+        with:
+          repository: tracebloc/org-config
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          ref: ${{ 'main' }}
+          path: .org-config-tools
+          persist-credentials: false
+
+      - name: Check out the shared checker (wait before the second attempt)
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
+        run: sleep 20
+
+      - name: Check out the shared checker (second attempt)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
         with:
           repository: tracebloc/org-config
           token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
@@ -1002,15 +1026,39 @@ jobs:
           echo "ref=$TOOLS_REF" >> "$GITHUB_OUTPUT"
           echo "tools ref: $TOOLS_REF"
       - name: Check out the shared checker
-        id: house-rules-tools
         if: ${{ steps.gates.outputs.house_rules == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: check-out-the-shared-checker-first-attempt
+        continue-on-error: true
         with:
           repository: tracebloc/org-config
           token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
           ref: ${{ 'main' }}
           path: .org-config-tools
           persist-credentials: false
+
+      - name: Check out the shared checker (wait before the second attempt)
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
+        run: sleep 20
+
+      - name: Check out the shared checker (second attempt)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
+        id: check-out-the-shared-checker-second-attempt
+        with:
+          repository: tracebloc/org-config
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          ref: ${{ 'main' }}
+          path: .org-config-tools
+          persist-credentials: false
+
+      - name: Check out the shared checker (verdict)
+        id: house-rules-tools
+        if: ${{ steps.gates.outputs.house_rules == 'true' }}
+        env:
+          FIRST: ${{ steps.check-out-the-shared-checker-first-attempt.outcome }}
+          SECOND: ${{ steps.check-out-the-shared-checker-second-attempt.outcome }}
+        run: test "$FIRST" = success || test "$SECOND" = success
 
       # ---- the gitleaks half (on by default) ----
       - name: Install gitleaks (version + SHA-256 pinned)
@@ -1029,10 +1077,11 @@ jobs:
           # Ubuntu 24.04's 8.5; the flag needs 7.71). The SHA-256 check below still
           # decides what installs. The window must outlast a short release-host
           # outage (504s for 15s failed two runs in a row). --max-time is PER ATTEMPT:
-          # 7 x 60s + 6 x 20s stays inside this job's 14 minutes, so a stalled
-          # download fails as curl, not as a platform timeout.
-          curl -fsSL --tlsv1.2 --connect-timeout 30 --max-time 60 \
-            --retry 6 --retry-delay 20 --retry-all-errors "$URL" -o /tmp/gitleaks.tar.gz
+          # 5 x 30s + 4 x 15s = 210 s, and --retry-max-time stops a retry-after from stretching
+          # it, so a stalled download fails as curl inside this job's budget (see the token wait
+          # above), not as a platform timeout. Four retries 15 s apart outlast a 15 s outage.
+          curl -fsSL --tlsv1.2 --connect-timeout 15 --max-time 30 \
+            --retry 4 --retry-delay 15 --retry-max-time 180 --retry-all-errors "$URL" -o /tmp/gitleaks.tar.gz
           echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           chmod +x /tmp/gitleaks

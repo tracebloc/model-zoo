@@ -2,3 +2,7 @@
 # request. It is not one of the engine's pins, so it lives here, apart from the
 # framework files that mirror them; tests.yml, ci.yml and `make setup` install it beside them.
 pytest==9.2.0
+# Coverage, pinned like pytest: ci.yml's test jobs record it (PYTEST_ADDOPTS=--cov)
+# and its `coverage` job holds the combined figure to .coveragerc's floor.
+coverage==7.18.1
+pytest-cov==7.1.0

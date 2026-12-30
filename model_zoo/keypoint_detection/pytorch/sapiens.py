@@ -1,16 +1,9 @@
-"""Sapiens (Meta, ECCV 2024). Human-centric foundation model — pose, depth,
-normals, segmentation in one family.
+"""ViT-MAE Base (pose): a general image backbone, ViT-MAE Base pretrained on ImageNet, with a new linear layer that predicts the keypoints, ~86M params.
 
-Backbone note
--------------
-The official ``facebook/sapiens-pose-*`` Hub repos ship as TorchScript
-artifacts (not loadable as HF transformers models), and the MAE-pretrained
-``facebook/sapiens-pretrain-0.3b`` repo ships a ``config.json`` that lacks a
-``model_type`` key, so it cannot be resolved to an HF architecture either.
-Until Meta publishes an HF-loadable sapiens checkpoint, this template builds
-the upstream ViT-MAE base backbone sapiens is architecturally built on
-(``facebook/vit-mae-base``). The ViT geometry matches; only the
-human-centric pretraining is lost.
+Not Meta's Sapiens, although the file carries that name: it has the same kind of
+backbone at a smaller size, and none of Sapiens' pretraining on images of people.
+The ``facebook/sapiens-pose-*`` files are TorchScript, which a template cannot
+build from a config, so this one builds ``facebook/vit-mae-base``.
 
 Offline variant: the architecture is built from the inlined config below —
 no hub model id, no config fetch, no download at build time, so the template
@@ -66,7 +59,7 @@ main_method = "MyModel"
 license = "CC-BY-NC-4.0"
 image_size = 256
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
-batch_size = 8
+batch_size = 2
 max_batch_size = 16
 output_classes = 1
 category = "keypoint_detection"

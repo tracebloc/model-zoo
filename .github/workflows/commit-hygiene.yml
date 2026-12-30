@@ -1,6 +1,6 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
-# Public-safe copy of `.github/workflows/commit-hygiene.yml` (blob 23e023b40cbe57fe30078585352b7c2a7c1f9228) for a PUBLIC repo:
+# Public-safe copy of `.github/workflows/commit-hygiene.yml` (blob 97538bade05b5c4e766b176cbdc71d88c7f5d01c) for a PUBLIC repo:
 # the same workflow, byte for byte, except that its comments are scrubbed as
 # described below and that 11 line(s) are LEFT OUT: the source brackets them
 # `# public-render: omit-begin` .. `# public-render: omit-end`, and each one wires a secret a
@@ -30,6 +30,9 @@
 #     exception: the name of the private repo this file was generated from, which
 #     the code states verbatim because the workflow checks that repo out and
 #     fetches its scripts from it at run time.
+# SWAPPED: step `Check out the shared checker` of job `commit-messages` fetches with a plain `actions/checkout`.
+# The fetch-repo composite action of the private source repo (git retries, then
+# the API tarball) cannot be used from a public repo, so this copy runs without them.
 #
 # Regenerate:  python3 scripts/render-self-contained.py          (in the private source repo)
 # Verify:      python3 scripts/render-self-contained.py --check  (make selftest-self-contained)
@@ -123,7 +126,7 @@ jobs:
     # is the repo the PR targets, which is the repo whose log is public.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 10  # holds fetch-repo (175 s worst case) and setup-python-retry (three tries, two 60 s waits)
     env:
       # The event facts the script holds the API read to. Read here, once, from
       # the payload -- not re-fetched -- so a PR the endpoint cannot list in full
@@ -179,6 +182,22 @@ jobs:
       # reusable commit to take instead.
       - name: Check out the shared checker
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: check-out-the-shared-checker-first-attempt
+        continue-on-error: true
+        with:
+          repository: tracebloc/org-config
+          token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}
+          ref: main
+          path: .org-config-tools
+          persist-credentials: false
+
+      - name: Check out the shared checker (wait before the second attempt)
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
+        run: sleep 20
+
+      - name: Check out the shared checker (second attempt)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.check-out-the-shared-checker-first-attempt.outcome == 'failure'
         with:
           repository: tracebloc/org-config
           token: ${{ steps.org-config-token-try1.outputs.token || steps.org-config-token-try2.outputs.token || steps.org-config-token.outputs.token }}

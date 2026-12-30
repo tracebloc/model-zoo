@@ -1,4 +1,10 @@
-"""Dynamic-DeepHit (TBME 2020, now standard in clinical ML). DeepHit extended with an RNN over longitudinal covariates — handles repeated measures and competing risks. Use when subjects have time-varying features rather than a single baseline vector."""
+"""Dynamic-DeepHit (TBME 2020, now standard in clinical ML). DeepHit extended with an RNN over longitudinal covariates — handles repeated measures and competing risks. Use when subjects have time-varying features rather than a single baseline vector.
+
+The head predicts a probability mass over `num_durations` time bins and the model
+returns one risk score per row, shape (B, 1): minus the expected bin. The platform
+trains PyTorch time-to-event templates with the Cox partial likelihood on that score.
+"""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -18,6 +24,7 @@ class MyModel(nn.Module):
     def __init__(self, num_feature_points=num_feature_points,
                  num_durations=_NUM_DURATIONS, hidden=64):
         super().__init__()
+        self.register_buffer("bins", torch.arange(num_durations, dtype=torch.float32), persistent=False)
         self.rnn = nn.GRU(num_feature_points, hidden, num_layers=1, batch_first=True)
         self.norm = nn.LayerNorm(hidden)
         self.cause_head = nn.Sequential(
@@ -33,4 +40,5 @@ class MyModel(nn.Module):
             x = x.unsqueeze(1)
         h, _ = self.rnn(x)
         h_last = self.norm(h[:, -1])
-        return self.cause_head(h_last)  # discrete-time logits for single risk
+        pmf = self.cause_head(h_last).softmax(dim=-1)  # (B, num_durations)
+        return -(pmf @ self.bins).unsqueeze(-1)  # (B, 1) risk: earlier expected bin, higher risk

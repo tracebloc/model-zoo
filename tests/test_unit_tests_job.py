@@ -7,8 +7,9 @@ is green only when each succeeded. These tests read the real workflows and fail 
 * not exactly one job of tests.yml is named `Unit tests`, or a job of ci.yml is;
 * tests.yml stops running on every pull request (a `pull_request:` trigger with no
   branch or path filter);
-* the job does not need every other job of tests.yml, or runs on anything but
-  `always()`, where a failed suite would skip it and a skipped check reads as passing;
+* the job does not need every suite of tests.yml (a job that needs no other job there;
+  `coverage`, which reads the suites, is not one), or runs on anything but `always()`,
+  where a failed suite would skip it and a skipped check reads as passing;
 * its step, run as written, passes unless every suite succeeded.
 
 The breaks at the bottom make one anchored edit to the real text and assert a finding.
@@ -63,7 +64,10 @@ def findings(suite: str, ci: str) -> list[str]:
         out.append("tests.yml's `pull_request:` trigger is filtered, so some PR never posts it")
     jid = posting[0]
     block = workflow_text.job_block(suite, jid)
-    others = sorted(j for j in workflow_text.jobs(suite) if j != jid)
+    every = workflow_text.jobs(suite)
+    # A suite needs no other job of tests.yml; a job that does reads the suites.
+    others = sorted(j for j in every if j != jid
+                    and not set(_needs(workflow_text.job_block(suite, j))) & set(every))
     if sorted(_needs(block)) != others:
         out.append(f"`{jid}` needs {sorted(_needs(block))}, not every suite {others}")
     if not re.search(rf"(?m)^    if: {re.escape(ALWAYS)}\s*$", block):
@@ -109,8 +113,10 @@ BREAKS = [
      "does not run on `pull_request:`"),
     ("the PR trigger filtered", "suite", "    types: [opened, reopened, synchronize]\n",
      "    types: [opened, reopened, synchronize]\n    branches: [develop]\n", "is filtered"),
-    ("a suite left out", "suite", "    needs: [test-pytorch, test-sklearn, test-survival]\n",
-     "    needs: [test-pytorch, test-sklearn]\n", "not every suite"),
+    ("a suite left out", "suite", "    needs: [test-pytorch, test-sklearn, test-survival]\n    if: ${{ always() }}\n",
+     "    needs: [test-pytorch, test-sklearn]\n    if: ${{ always() }}\n", "not every suite"),
+    ("a job that reads no suite is a suite", "suite",
+     "  coverage:\n    needs: [test-pytorch, test-sklearn, test-survival]\n", "  coverage:\n", "not every suite"),
     ("the job not always", "suite", "    needs: [test-pytorch, test-sklearn, test-survival]\n    if: ${{ always() }}\n",
      "    needs: [test-pytorch, test-sklearn, test-survival]\n    if: ${{ !cancelled() }}\n", "does not run on"),
     ("the step not always", "suite", f"      - name: {STEP}\n        if: ${{{{ always() }}}}\n",

@@ -1,4 +1,9 @@
-"""HRNet with heatmap output. Usually the strongest choice in this directory."""
+"""HRNet Heatmap small: four 3x3 convolutions at full input resolution and one heatmap per keypoint, ~1.6M params. Pick for a small first heatmap model.
+
+Not the published HRNet (Sun et al., CVPR 2019), whose usual pose model has about
+28.5 million weights: this one has a single branch, no parallel resolutions and no
+pretrained weights, so do not expect that network's accuracy.
+"""
 import torch
 import torch.nn as nn
 
@@ -7,7 +12,8 @@ framework = "pytorch"
 model_type = "heatmap"
 main_class = "HRNetKeypointDetection"
 image_size = 64
-batch_size = 128
+# Sized to train within the smallest client's memory: see tools/template_memory.py.
+batch_size = 56
 output_classes = 1
 category = "keypoint_detection"
 num_feature_points = 16

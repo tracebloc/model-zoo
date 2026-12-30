@@ -11,9 +11,9 @@ num_feature_points = 12
 
 
 class MyModel(nn.Module):
-    def __init__(self):
+    def __init__(self, num_feature_points=num_feature_points):
         super(MyModel, self).__init__()
-        self.fc1 = nn.Linear(12, 64)
+        self.fc1 = nn.Linear(num_feature_points, 64)
         self.relu1 = nn.ReLU()
         self.fc2 = nn.Linear(64, 32)
         self.relu2 = nn.ReLU()

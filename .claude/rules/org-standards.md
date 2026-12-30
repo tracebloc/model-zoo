@@ -34,15 +34,15 @@ A digest, one line per rule, of the binding org-standards.md. Read its section b
 - Read the full diff before opening the PR: you own every line.
 - End with evidence, the check's output; an unverified change does not ship.
 - Fix the class: other call sites and other inputs to the guard, or say it cannot be listed.
-- Where the desk runs, never poll CI or Bugbot; elsewhere triage your PR. Fix or answer every finding.
-- A Bugbot finding measured unreachable takes this path:
+- Where the desk runs, never poll CI or bot reviews; elsewhere triage your PR. Fix or answer every finding.
+- A bot finding measured unreachable takes this path:
 <!-- unreachable-finding-path:begin -->
   1. **Measure and post.** Construct the input the finding needs, run it, and post the input, the command and the result on its thread.
   2. **Pin it in the same PR.** The PR that answers it adds a test or guard that goes red once an input reaches the code; the thread names it.
   3. **Second reader.** The review account, never whoever measured, checks both and resolves the thread; missing either, it stays a finding.
   4. **Close.** The pinning PR `Closes` any ticket filed for the finding, and its opener posts one comment there whose first line is exactly `Closed: unreachable, pinned by <owner>/<repo>#<number>`, naming the PR. That marker counts only on a ticket the named PR closed. It tells; it asks nobody.
 <!-- unreachable-finding-path:end -->
-- A recurring finding becomes a `.cursor/BUGBOT.md` rule; style rules live in tooling, not prose.
+- A recurring finding becomes a desk rule or a check; style rules live in tooling, not prose.
 - Never commit secrets, tokens or customer data; keep internal refs out of public PR text.
 - A file many PRs change keeps one item per line, stores no total, count, hash or history it could compute, and is found rather than listed.
 - A guard reads the real thing and fails closed: derive, never restate; "cannot tell" is a finding.
@@ -78,4 +78,4 @@ A digest, one line per rule, of the binding org-standards.md. Read its section b
 - A session never merges, closes another's PR, deletes another's branch or force-pushes unless told.
 - Functional sign-off is a person's: a session never comments `/fr-pass`, removes `fr-hold`, gives an R1/R2 pass or answers a `stop-verdict`.
 - New guidance goes to the narrowest file that loads when needed: `<dir>/CLAUDE.md`, or `.claude/rules/<topic>.md` with `paths:`; reference to `docs/`; history to the commit message. The root changes only for a new command or a rule every session needs.
-- If your change makes a CLAUDE.md, `.claude/rules/` file, BUGBOT.md or runbook false, fix it in the same PR.
+- If your change makes a CLAUDE.md, `.claude/rules/` file or runbook false, fix it in the same PR.

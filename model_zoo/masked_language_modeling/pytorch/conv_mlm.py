@@ -1,4 +1,4 @@
-"""Convolutional encoder for MLM, ~25M params. No attention — pure CNN baseline for fast training."""
+"""Convolutional encoder for MLM, ~47M params. No attention — pure CNN baseline for fast training."""
 import torch
 import torch.nn as nn
 
@@ -17,7 +17,7 @@ vocab_size = 30522
 class ConvMLM(nn.Module):
     """Stacked 1D convolutional encoder for masked language modeling.
 
-    ~25M parameters. Uses dilated causal convolutions instead of
+    ~47M parameters. Uses dilated causal convolutions instead of
     self-attention — no quadratic memory cost in sequence length.
     Trains significantly faster than transformer models on CPU and
     serves as a non-attention baseline for ablation studies.

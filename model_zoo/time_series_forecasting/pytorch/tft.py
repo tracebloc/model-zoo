@@ -52,9 +52,7 @@ class MyModel(nn.Module):
         self.attn = nn.MultiheadAttention(hidden, n_heads, dropout=dropout, batch_first=True)
         self.attn_norm = nn.LayerNorm(hidden)
         self.ff = _GatedResidualNetwork(hidden, dropout)
-        self.head = nn.Linear(hidden * sequence_length, forecast_horizon * num_feature_points)
-        self.num_feature_points = num_feature_points
-        self.forecast_horizon = forecast_horizon
+        self.head = nn.Linear(hidden * sequence_length, forecast_horizon)
 
     def forward(self, past_values, *args, **kwargs):
         # past_values: (B, L, N)
@@ -65,5 +63,4 @@ class MyModel(nn.Module):
         attn_out, _ = self.attn(h, h, h, need_weights=False)
         h = self.attn_norm(h + attn_out)
         h = self.ff(h)
-        out = self.head(h.flatten(1))
-        return out.view(-1, self.forecast_horizon, self.num_feature_points)
+        return self.head(h.flatten(1))  # (B, H): the target column's forecast

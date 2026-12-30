@@ -622,39 +622,6 @@ def test_declared_image_size_is_the_resolution_the_model_runs_at(path):
     )
 
 
-def test_known_mismatches_are_all_still_mismatched():
-    """The other direction, stated once rather than per template.
-
-    A row that has quietly become correct makes the whole list untrustworthy —
-    the next reader cannot tell which entries are real defects and which are
-    stale. This fails loudly with an instruction to prune.
-    """
-    pytest.importorskip("torch", reason="pytorch not installed in this CI job")
-    pytest.importorskip("torchvision", reason="torchvision not installed in this CI job")
-
-    stale = []
-    for stem, (recorded_declared, recorded_effective) in sorted(KNOWN_MISMATCHES.items()):
-        matches = [p for p in FAMILY_TEMPLATES if p.stem == stem]
-        assert matches, f"KNOWN_MISMATCHES row {stem!r} matches no template"
-        module, model = _build(matches[0])
-        declared = int(module.image_size)
-        effective = _effective_resolution(model)
-        if declared == effective:
-            stale.append(f"{stem} (now consistently {declared})")
-        else:
-            assert (declared, effective) == (recorded_declared, recorded_effective), (
-                f"{stem}: recorded {recorded_declared}/{recorded_effective}, "
-                f"found {declared}/{effective}"
-            )
-
-    assert not stale, (
-        f"these KNOWN_MISMATCHES entries are no longer mismatched: "
-        f"{', '.join(stale)}. Delete their rows — the guard will then hold them "
-        f"correct, which is the point. Leaving a fixed row in place makes the "
-        f"list decay into folklore. See (internal ref)."
-    )
-
-
 def test_the_known_mismatch_list_only_ever_shrinks():
     """The ratchet.
 

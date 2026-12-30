@@ -1,4 +1,9 @@
-"""LeNet-5 (LeCun, 1998). Historical baseline; tiny and trains fast. Pick only for very small datasets or teaching."""
+"""LeNet style CNN: two 5x5 convolutions and three linear layers on 224px RGB images, ~5.4M params. Pick for teaching or as a plain baseline.
+
+Not the original LeNet-5 (LeCun, 1998), which reads 32px grey images with about
+60 thousand weights. This one adds batch norm, ReLU and max pooling, and nearly all
+of its weights sit in the first linear layer, because the input is larger.
+"""
 import torch.nn as nn
 
 framework = "pytorch"
@@ -26,7 +31,8 @@ class MyModel(nn.Module):
             nn.ReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
-        self.fc = nn.Linear(16 * 53 * 53, 120)
+        side = ((image_size - 4) // 2 - 4) // 2  # two 5x5 valid convs, each followed by a 2x pool
+        self.fc = nn.Linear(16 * side * side, 120)
         self.relu = nn.ReLU()
         self.fc1 = nn.Linear(120, 84)
         self.relu1 = nn.ReLU()

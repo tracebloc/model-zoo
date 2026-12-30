@@ -53,7 +53,7 @@ main_method = "MyModel"
 license = "Apache-2.0"
 image_size = 256
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
-batch_size = 8
+batch_size = 2
 max_batch_size = 32
 output_classes = 1
 category = "keypoint_detection"

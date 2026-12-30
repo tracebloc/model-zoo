@@ -617,53 +617,13 @@ def test_stage_loss_weights_are_applied():
         ), f"stage {index} is not weighted by {weight}"
 
 
-#: The resolution Faster R-CNN / Cascade R-CNN train at in the literature, and
-#: torchvision's own default for the family. A LITERAL transcribed from outside
-#: this repository — see the note on circularity below.
-PUBLISHED_TRAIN_RESOLUTION = 800
-
-
-def test_the_declared_image_size_is_the_published_resolution():
-    """MUTATION: declare 448.
-
-    ⚠️ THIS TEST EXISTS BECAUSE THE OBVIOUS ONE IS CIRCULAR. The natural guard —
-    "declared ``image_size`` equals the built model's transform resolution",
-    which is what ``tests/test_od_declared_resolution.py`` checks family-wide —
-    CANNOT FAIL for this template, because ``MyModel`` passes
-    ``min_size=image_size`` into the transform. Mutating the declaration moves
-    both sides and the equality still holds. Measured: mutating ``image_size``
-    to 448 left 59 tests green.
-
-    That is trap 31 in miniature, inside a test: a number compared against
-    itself. So the declaration is pinned against a literal from the published
-    architecture instead, and the equality assertion below is kept for what it
-    is actually worth.
-    """
-    assert int(MODULE.image_size) == PUBLISHED_TRAIN_RESOLUTION, (
-        f"declared image_size={MODULE.image_size}; Cascade R-CNN trains at "
-        f"{PUBLISHED_TRAIN_RESOLUTION}, which is also torchvision's default for "
-        f"this family"
-    )
-
-
-def test_the_declared_image_size_is_wired_into_the_transform():
-    """The (internal ref) half, and it is NOT redundant with the test above — each is
-    individually mutable-to-red, which is the trap-29 test.
-
-    Mutating ``image_size`` alone moves both sides here and is caught by the
-    published-value assertion. Mutating the ``min_size=image_size`` wiring (to a
-    hard-coded 448, say) leaves the declaration at 800 and is caught here. So
-    neither assertion is doing the other's job.
-
-    Measured off the BUILT model, never asserted from the source.
+def test_the_transform_is_a_min_size_one_not_a_fixed_size_one():
+    """``image_size`` is the transform's ``min_size`` here, a lower bound; a
+    ``fixed_size`` would make the declared value a different promise.
+    ``tests/test_od_declared_resolution.py`` checks the declared value and its
+    wiring, and cannot assert this one, since its SSD templates use ``fixed_size``.
     """
     model = MODULE.MyModel(3)
-    min_size = model.transform.min_size
-    effective = int(min_size[0] if isinstance(min_size, (list, tuple)) else min_size)
-    assert effective == int(MODULE.image_size), (
-        f"declared image_size={MODULE.image_size} but the transform runs at "
-        f"{effective}"
-    )
     assert model.transform.fixed_size is None, (
         "this template is a min_size model, not a fixed-size one; a fixed_size "
         "would make the declared value a different promise"

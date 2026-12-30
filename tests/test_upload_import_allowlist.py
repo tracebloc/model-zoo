@@ -11,11 +11,18 @@ checked this, so templates importing names outside the list shipped and could no
 be uploaded (model-zoo#142).
 
 The allowlist is vendored in
-``tests/contracts/tracebloc_backend/upload_import_allowlist.v1.json`` (refresh
-recipe in that directory's README). This test reads it and walks every
+``tests/contracts/tracebloc_backend/upload_import_allowlist.v1.json``, derived from
+the backend's published ``contracts/upload_scan.v1.json`` (refresh recipe in that
+directory's README). This test reads it and walks every
 template's AST the way Bandit builds its per-file import set: every ``import``
 and ``from ... import`` statement, at ANY depth. An import inside a function
 body counts the same as one at the top of the file.
+
+Some allowed packages are admitted member by member (``admitted_members``): a
+template may import, or reach as an attribute, only the members the scan admits
+of each. The attribute reach is read off every name bound to the package, by an
+import or an assignment (``tests/_bindings.py``), a superset of what the scan may
+check, which is the safe direction.
 
 Two narrower checks cover the non-import Bandit findings a template has
 tripped: B610 (Django ``QuerySet.extra``) matches any call whose name is
@@ -32,6 +39,7 @@ import json
 import pathlib
 
 import pytest
+from _bindings import bound_names, dotted
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZOO = ROOT / "model_zoo"
@@ -57,6 +65,11 @@ PARKED: dict[str, set[str]] = {}
 def _allowed() -> frozenset[str]:
     data = json.loads(CONTRACT.read_text())
     return frozenset(data["allowed_top_level_packages"])
+
+
+def _admitted_members() -> dict[str, frozenset[str]]:
+    data = json.loads(CONTRACT.read_text())
+    return {pkg: frozenset(names) for pkg, names in data["admitted_members"].items()}
 
 
 def _templates() -> list[pathlib.Path]:
@@ -85,6 +98,39 @@ def _refused_imports(source: str, allowed: frozenset[str]) -> set[str]:
     return refused
 
 
+def _refused_members(source: str, members: dict[str, frozenset[str]]) -> set[str]:
+    """``pkg.member`` for each member of a member-admitted package that *source*
+    imports or reaches as an attribute and the scan does not admit."""
+    tree = ast.parse(source)
+    refused = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                pkg, _, rest = alias.name.partition(".")
+                if pkg in members and rest:
+                    sub = rest.split(".", 1)[0]
+                    if sub not in members[pkg]:
+                        refused.add(f"{pkg}.{sub}")
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            pkg, _, rest = node.module.partition(".")
+            if pkg not in members:
+                continue
+            if rest:
+                sub = rest.split(".", 1)[0]
+                if sub not in members[pkg]:
+                    refused.add(f"{pkg}.{sub}")
+                continue
+            refused |= {f"{pkg}.{a.name}" for a in node.names if a.name not in members[pkg]}
+    # Every binding a name gets, through imports and assignments, as the scan follows it.
+    bound = bound_names(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            for pkg in dotted(node.value, bound) & members.keys():
+                if node.attr not in members[pkg]:
+                    refused.add(f"{pkg}.{node.attr}")
+    return refused
+
+
 def _try_except_pass_lines(source: str) -> list[int]:
     """Lines of the handlers Bandit's B110 flags under the default config the scan
     runs with: a bare ``except:`` or ``except Exception:`` whose whole body is ``pass``."""
@@ -99,8 +145,9 @@ def _try_except_pass_lines(source: str) -> list[int]:
 
 
 def _gate_refusals(source: str, allowed: frozenset[str]) -> set[str]:
-    """What the gate refuses in *source*: imports by top-level name, B110 by its id."""
-    refused = _refused_imports(source, allowed)
+    """What the gate refuses in *source*: imports by top-level name, a member the scan
+    does not admit as ``pkg.member``, and B110 by its id."""
+    refused = _refused_imports(source, allowed) | _refused_members(source, _admitted_members())
     if _try_except_pass_lines(source):
         refused.add("B110")
     return refused
@@ -109,6 +156,7 @@ def _gate_refusals(source: str, allowed: frozenset[str]) -> set[str]:
 def test_the_contract_and_the_roster_are_not_empty() -> None:
     """A control: an empty allowlist or an empty glob would pass everything below vacuously."""
     assert {"torch", "sklearn"} <= _allowed()
+    assert {"functools", "typing"} <= set(_admitted_members()) <= _allowed()
     assert len(_templates()) > 100
 
 
@@ -127,12 +175,35 @@ def test_the_walk_sees_what_the_gate_refuses() -> None:
         assert _refused_imports(source, allowed) == expected, source
 
 
+def test_the_member_walk_sees_each_way_a_member_is_reached() -> None:
+    """A control on each import and attribute shape, refused or admitted."""
+    members = {"functools": frozenset({"partial", "wraps"}), "typing": frozenset({"Any"})}
+    probes = {
+        "from functools import singledispatch\n": {"functools.singledispatch"},
+        "from functools import partial, wraps\n": set(),
+        "from functools import *\n": {"functools.*"},
+        "import functools\nfunctools.singledispatch(f)\n": {"functools.singledispatch"},
+        "import functools as ft\nft.partial(f)\nft.lru_cache\n": {"functools.lru_cache"},
+        "import functools.zz\n": {"functools.zz"},
+        "from functools.zz import q\n": {"functools.zz"},
+        "import torch\ntorch.anything\nfrom torch import nn\n": set(),
+        "def g():\n    from functools import reduce\n": {"functools.reduce"},
+        "import functools as f\nimport typing as f\nf.Any\n": {"functools.Any"},
+        "import functools as f\nimport torch as f\nf.singledispatch\n": {"functools.singledispatch"},
+        "import functools\nft = functools\nft.singledispatch\n": {"functools.singledispatch"},
+        "import functools\nft = functools.partial\nft.func\n": set(),
+    }
+    for source, expected in probes.items():
+        assert _refused_members(source, members) == expected, source
+
+
 @pytest.mark.parametrize(
     "path", _templates(), ids=lambda p: str(p.relative_to(ZOO))
 )
 def test_template_imports_only_allowlisted_packages(path: pathlib.Path) -> None:
     rel = str(path.relative_to(ZOO))
-    refused = _refused_imports(path.read_text(), _allowed())
+    source = path.read_text()
+    refused = _refused_imports(source, _allowed()) | _refused_members(source, _admitted_members())
     if rel in KNOWN_REFUSED:
         assert refused == KNOWN_REFUSED[rel], (
             f"{rel} is listed in KNOWN_REFUSED with {sorted(KNOWN_REFUSED[rel])} but "
@@ -144,7 +215,8 @@ def test_template_imports_only_allowlisted_packages(path: pathlib.Path) -> None:
         f"{rel} imports {sorted(refused)}, which the backend's upload scan refuses "
         "(TBT001 allowlist, tests/contracts/tracebloc_backend/"
         "upload_import_allowlist.v1.json). Standard-library modules outside the "
-        "list are refused too."
+        "list are refused too, and so is a member the scan does not admit of a "
+        "package it admits member by member."
     )
 
 

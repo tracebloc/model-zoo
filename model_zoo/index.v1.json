@@ -151,7 +151,7 @@
       "category": "image_classification",
       "framework": "pytorch",
       "model_type": null,
-      "label": "LeNet",
+      "label": "LeNet style CNN",
       "batch": 32,
       "forecast_window": null,
       "params": 5406650,
@@ -332,7 +332,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "AlphaPose",
-      "batch": 128,
+      "batch": 48,
       "forecast_window": null,
       "params": 32554752,
       "averageable": true
@@ -344,7 +344,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "CPM",
-      "batch": 32,
+      "batch": 3,
       "forecast_window": null,
       "params": 1883184,
       "averageable": true
@@ -356,7 +356,7 @@
       "framework": "pytorch",
       "model_type": "heatmap",
       "label": "CPM Heatmap",
-      "batch": 32,
+      "batch": 3,
       "forecast_window": null,
       "params": 1879056,
       "averageable": true
@@ -368,7 +368,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "CPN",
-      "batch": 128,
+      "batch": 50,
       "forecast_window": null,
       "params": 27454832,
       "averageable": true
@@ -380,7 +380,7 @@
       "framework": "pytorch",
       "model_type": "heatmap",
       "label": "CPN Heatmap",
-      "batch": 128,
+      "batch": 50,
       "forecast_window": null,
       "params": 27446608,
       "averageable": true
@@ -392,7 +392,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "DeepPose",
-      "batch": 128,
+      "batch": 54,
       "forecast_window": null,
       "params": 7508144,
       "averageable": true
@@ -404,9 +404,9 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "DSNT",
-      "batch": 128,
+      "batch": 56,
       "forecast_window": null,
-      "params": 960896,
+      "params": 1157552,
       "averageable": true
     },
     {
@@ -416,7 +416,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "Faster R-CNN SPPE",
-      "batch": 128,
+      "batch": 50,
       "forecast_window": null,
       "params": 26864752,
       "averageable": true
@@ -428,7 +428,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "HRNet",
-      "batch": 128,
+      "batch": 56,
       "forecast_window": null,
       "params": 1577520,
       "averageable": true
@@ -439,8 +439,8 @@
       "category": "keypoint_detection",
       "framework": "pytorch",
       "model_type": "heatmap",
-      "label": "HRNet Heatmap",
-      "batch": 128,
+      "label": "HRNet Heatmap small",
+      "batch": 56,
       "forecast_window": null,
       "params": 1561104,
       "averageable": true
@@ -464,7 +464,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "OpenPose",
-      "batch": 128,
+      "batch": 53,
       "forecast_window": null,
       "params": 13809872,
       "averageable": true
@@ -476,7 +476,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "ResNet 50",
-      "batch": 128,
+      "batch": 48,
       "forecast_window": null,
       "params": 34000208,
       "averageable": true
@@ -488,7 +488,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "ResNet SPPE",
-      "batch": 128,
+      "batch": 51,
       "forecast_window": null,
       "params": 23606384,
       "averageable": true
@@ -500,7 +500,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "RTMPose",
-      "batch": 32,
+      "batch": 3,
       "forecast_window": null,
       "params": 7949728,
       "averageable": true
@@ -511,8 +511,8 @@
       "category": "keypoint_detection",
       "framework": "pytorch",
       "model_type": "direct",
-      "label": "Sapiens",
-      "batch": 8,
+      "label": "ViT-MAE Base (pose)",
+      "batch": 2,
       "forecast_window": null,
       "params": 85883955,
       "averageable": true
@@ -524,7 +524,7 @@
       "framework": "pytorch",
       "model_type": "",
       "label": "SHG",
-      "batch": 128,
+      "batch": 26,
       "forecast_window": null,
       "params": 124161408,
       "averageable": true
@@ -536,7 +536,7 @@
       "framework": "pytorch",
       "model_type": "heatmap",
       "label": "SHG Heatmap",
-      "batch": 128,
+      "batch": 26,
       "forecast_window": null,
       "params": 124095616,
       "averageable": true
@@ -548,7 +548,7 @@
       "framework": "pytorch",
       "model_type": "direct",
       "label": "ViTPose",
-      "batch": 8,
+      "batch": 2,
       "forecast_window": null,
       "params": 85961489,
       "averageable": true
@@ -560,7 +560,7 @@
       "framework": "pytorch",
       "model_type": "direct",
       "label": "ViTPose Plus",
-      "batch": 16,
+      "batch": 1,
       "forecast_window": null,
       "params": 125444625,
       "averageable": true
@@ -1186,7 +1186,7 @@
       "label": "SAM2",
       "batch": 1,
       "forecast_window": null,
-      "params": 27219650,
+      "params": 27220674,
       "averageable": true
     },
     {
@@ -1196,18 +1196,6 @@
       "framework": "pytorch",
       "model_type": null,
       "label": "SegFormer",
-      "batch": 8,
-      "forecast_window": null,
-      "params": 3714658,
-      "averageable": true
-    },
-    {
-      "id": "semantic_segmentation/pytorch/segmenter",
-      "upload": "semantic_segmentation/pytorch/segmenter.py",
-      "category": "semantic_segmentation",
-      "framework": "pytorch",
-      "model_type": null,
-      "label": "Segmenter",
       "batch": 8,
       "forecast_window": null,
       "params": 3714658,
@@ -1567,7 +1555,7 @@
       "category": "tabular_regression",
       "framework": "pytorch",
       "model_type": "",
-      "label": "MLP",
+      "label": "MLP (PyTorch)",
       "batch": 512,
       "forecast_window": null,
       "params": 3457,
@@ -1699,7 +1687,7 @@
       "category": "tabular_regression",
       "framework": "sklearn",
       "model_type": "neural_network",
-      "label": "MLP",
+      "label": "MLP (scikit-learn)",
       "batch": 128,
       "forecast_window": null,
       "params": null,
@@ -1975,7 +1963,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 610584,
+      "params": 610594,
       "averageable": true
     },
     {
@@ -2005,7 +1993,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 84312,
+      "params": 84322,
       "averageable": true
     },
     {
@@ -2020,7 +2008,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 404120,
+      "params": 404130,
       "averageable": true
     },
     {
@@ -2065,7 +2053,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 1428312,
+      "params": 248472,
       "averageable": true
     },
     {
@@ -2080,7 +2068,7 @@
         "sequence_length": 96,
         "forecast_horizon": 24
       },
-      "params": 227661,
+      "params": 227671,
       "averageable": true
     },
     {
@@ -2119,7 +2107,7 @@
       "category": "time_to_event_prediction",
       "framework": "lifelines",
       "model_type": "",
-      "label": "Cox PH",
+      "label": "Cox PH (lifelines)",
       "batch": 128,
       "forecast_window": null,
       "params": null,
@@ -2251,7 +2239,7 @@
       "category": "time_to_event_prediction",
       "framework": "scikit_survival",
       "model_type": "",
-      "label": "Cox PH",
+      "label": "Cox PH (scikit-survival)",
       "batch": 128,
       "forecast_window": null,
       "params": null,

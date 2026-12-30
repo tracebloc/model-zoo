@@ -1,0 +1,24 @@
+# Coverage of the zoo's code by `pytest tests/`, combined across tests.yml's test jobs.
+#
+# Each pytest job in tests.yml records its own data file (COVERAGE_FILE), and the
+# `coverage` job combines them and reports the total against `fail_under` below.
+# One framework env measures only its own templates, so a local run reads lower
+# than CI's combined figure: the floor is CI's number.
+#
+# THE FLOOR ONLY GOES UP. A pull request that raises the figure raises
+# `fail_under` to the new whole number, and nothing lowers it to make a change
+# pass: a change that drops the figure adds the tests it is missing.
+
+[run]
+# source_dirs, not source: model_zoo/ has no __init__.py, and only source_dirs
+# reports a template no test ever loads, at 0%, instead of leaving it out.
+source_dirs =
+    model_zoo
+    tools
+# Paths in the data files are relative, so files from different runners combine.
+relative_files = True
+
+[report]
+fail_under = 88
+precision = 1
+skip_empty = True

@@ -9,3 +9,8 @@
 # requested there is decided by that rule alone, not by the line below.
 
 * @tracebloc-review
+
+# org-standards:workflows-owner:begin
+# Managed by the private source repo standards-sync; do not edit by hand.
+/.github/workflows/ @tracebloc-review
+# org-standards:workflows-owner:end

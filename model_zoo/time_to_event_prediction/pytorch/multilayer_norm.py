@@ -11,9 +11,9 @@ num_feature_points = 12
 
 
 class MyModel(nn.Module):
-    def __init__(self):
+    def __init__(self, num_feature_points=num_feature_points):
         super(MyModel, self).__init__()
-        self.fc1 = nn.Linear(12, 128)
+        self.fc1 = nn.Linear(num_feature_points, 128)
         self.ln1 = nn.LayerNorm(128)  # Use LayerNorm instead of BatchNorm1d
         self.relu1 = nn.ReLU()
         self.dropout1 = nn.Dropout(0.3)

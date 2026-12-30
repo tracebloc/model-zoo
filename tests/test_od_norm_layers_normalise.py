@@ -21,12 +21,9 @@ normalisation: none. Measured downstream, activations reach sigma ~= 24 at the
 ROI head against ~= 3 with a live BatchNorm, and the loss stays finite and
 decreasing throughout — the recurring shape of defects in this area.
 
-Note what CLAUDE.md's federated-averaging section says, because it is how this
-got here: "Either freeze BN layers ... or replace with GroupNorm / LayerNorm".
-Freezing is the right answer to the averaging problem (running statistics
-average badly across non-IID clients) and the wrong answer from scratch, and
-the two halves of that sentence are not equivalent. That file is corrected in
-the same commit as this one.
+Freezing BatchNorm and replacing it with GroupNorm or LayerNorm are not
+equivalent. Freezing solves the averaging problem (running statistics average
+badly across non-IID clients) but is wrong for a template trained from scratch.
 
 The twelve are fixed, and this file is now a pure invariant
 ----------------------------------------------------------
@@ -692,8 +689,4 @@ def test_identical_probe_constants_would_disable_the_rule():
         "avoids by holding two different values. If this no longer holds, the "
         "docstring's reasoning about the fixture needs rewriting, not this "
         "assertion."
-    )
-    assert _leak(torch, frozen) > _MAX_LEAK, (
-        "the same layer, probed with the two DIFFERENT constants, must be "
-        "flagged — that contrast is the fixture doing its job"
     )

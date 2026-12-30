@@ -13,7 +13,7 @@ Categorize images into predefined labels. Every model outputs `(B, num_classes)`
 | Model | Params | When to pick |
 |---|---|---|
 | [`resnet_18.py`](pytorch/resnet_18.py) | ~11M | Fastest ResNet; baseline for quick iteration or CPU runs |
-| [`squeezenet.py`](pytorch/squeezenet.py) | ~1.2M | Extreme parameter efficiency; mobile/edge deployment |
+| [`squeezenet.py`](pytorch/squeezenet.py) | ~0.7M | Extreme parameter efficiency; mobile/edge deployment |
 | [`vgg_16.py`](pytorch/vgg_16.py) | ~138M | Canonical heavy baseline via torchvision |
 | [`vgg_custom.py`](pytorch/vgg_custom.py) | — | Custom VGG implementation; pedagogical |
 | [`wide_resnet_50_2.py`](pytorch/wide_resnet_50_2.py) | ~69M | Wider than ResNet-50; often matches deeper nets |
@@ -23,7 +23,7 @@ Categorize images into predefined labels. Every model outputs `(B, num_classes)`
 | [`vit.py`](pytorch/vit.py) | ~86M | ViT backbone + custom head (HuggingFace) |
 | [`vit_google.py`](pytorch/vit_google.py) | ~86M | Pretrained ViT classifier (HuggingFace) |
 | [`simple_cnn.py`](pytorch/simple_cnn.py) | — | Minimal CNN; pedagogical starting point |
-| [`lenet.py`](pytorch/lenet.py) | — | 1998 historical baseline; teaching only |
+| [`lenet.py`](pytorch/lenet.py) | ~5.4M | LeNet style CNN: the 1998 layout on 224px images; teaching only |
 | [`multichannel_cnn.py`](pytorch/multichannel_cnn.py) | ~24K | Images with 1 to 64 channels (multispectral, multiplexed TIFF stacks); takes its `input_channels` from the dataset |
 
 ## Dataset expectations

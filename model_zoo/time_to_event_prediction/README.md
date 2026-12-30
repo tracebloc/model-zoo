@@ -49,3 +49,6 @@ For deep-learning approaches, try [`pytorch/deepsurv.py`](pytorch/deepsurv.py) â
   dataset has, one coefficient per column. The template declares it only because the
   upload check requires the field for a time-to-event model.
 - **Labels**: `(time_to_event, event_observed)` pairs. `event_observed=0` means censored.
+- **Output** (PyTorch): one risk score per row, `(B, 1)`; higher means an earlier event.
+  Every PyTorch template trains under the Cox partial likelihood on that score, so a
+  discrete-time head (DeepHit, Dynamic-DeepHit, SurvTRACE) returns minus its expected bin.

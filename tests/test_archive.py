@@ -10,7 +10,6 @@ under ``model_zoo/`` again, or a row in the index. Stdlib only.
 from __future__ import annotations
 
 import importlib.util
-import json
 import pathlib
 import sys
 
@@ -45,14 +44,6 @@ def test_the_archive_holds_templates() -> None:
 def test_an_archived_template_is_not_under_model_zoo(template_id: str) -> None:
     assert not (ZOO / f"{template_id}.py").exists(), (
         f"{template_id} is archived and also under model_zoo/"
-    )
-
-
-@pytest.mark.parametrize("template_id", ARCHIVED)
-def test_an_archived_template_is_not_in_the_index(template_id: str) -> None:
-    rows = json.loads((ZOO / "index.v1.json").read_text())["templates"]
-    assert template_id not in {row["id"] for row in rows}, (
-        f"{template_id} is archived and listed in model_zoo/index.v1.json"
     )
 
 

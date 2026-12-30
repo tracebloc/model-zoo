@@ -25,6 +25,8 @@ class MyModel(nn.Module):
         self.encoder = nn.TransformerEncoder(layer, num_layers=n_layers)
         self.norm = nn.LayerNorm(d_model)
         self.head = nn.Linear(d_model, forecast_horizon)
+        # The target is not an input variate: map the variates' forecasts to it.
+        self.to_target = nn.Linear(num_feature_points, 1)
 
     def forward(self, past_values, *args, **kwargs):
         # past_values: (B, L, N) — invert to (B, N, L)
@@ -33,4 +35,4 @@ class MyModel(nn.Module):
         x = self.encoder(x)
         x = self.norm(x)
         out = self.head(x)  # (B, N, H)
-        return out.transpose(1, 2)  # (B, H, N)
+        return self.to_target(out.transpose(1, 2)).squeeze(-1)  # (B, H)

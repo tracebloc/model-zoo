@@ -7,7 +7,7 @@ model_type = ""
 main_class = "CPM"
 image_size = 256
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
-batch_size = 32
+batch_size = 3
 max_batch_size = 128
 output_classes = 1
 category = "keypoint_detection"

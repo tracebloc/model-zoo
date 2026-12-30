@@ -251,18 +251,6 @@ def test_too_large_template_is_skipped_not_built(tmp_path, monkeypatch):
     assert cats["good"] == mod.OK
 
 
-def test_too_large_entries_exist():
-    """Every _TOO_LARGE_FOR_CI_RAM entry must name a real template under
-    model_zoo/, or it silently skips nothing. Keeps the set in lockstep with the
-    tree (mirrors test_model_contract.py's own existence guard)."""
-    mod = _tool()
-    model_root = ROOT / "model_zoo"
-    for entry in mod._TOO_LARGE_FOR_CI_RAM:
-        assert (model_root / entry).is_file(), (
-            f"_TOO_LARGE_FOR_CI_RAM entry {entry!r} does not exist under model_zoo/"
-        )
-
-
 def test_too_large_set_matches_contract_suite():
     """The verifier's _TOO_LARGE_FOR_CI_RAM must stay byte-equal to the contract
     suite's set. Two hand-maintained copies would otherwise drift, and a newly

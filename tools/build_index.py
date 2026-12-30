@@ -12,7 +12,8 @@ moves one of these facts has to carry the index change with it.
 
 What counts as a template is the zoo's existing rule
 (``tests/test_model_contract.py``): a ``.py`` under ``model_zoo/`` with a
-module-level ``framework = "..."``. Everything else is a support file.
+module-level ``framework = "..."``. Everything else is a support file. A template
+in ``UNLISTED`` stays in the zoo but has no row, so a picker does not offer it.
 
 Each row::
 
@@ -31,6 +32,8 @@ Each row::
     model_type   the declared ``model_type``, or null when the template has none.
     label        derived from the template's name (``label_for``): the stem, or
                  for a packaged template (``<name>/model.py``) its directory.
+                 Unique within a task: where two names give one label, each
+                 carries its library (``distinct_labels``).
     batch        the module-level ``batch_size`` literal, read by AST.
     forecast_window
                  time_series_forecasting only: ``{"sequence_length": N,
@@ -215,7 +218,6 @@ LABEL_WORDS = {
     "hrnet": "HRNet",
     "itransformer": "iTransformer",
     "knn": "KNN",
-    "lenet": "LeNet",
     "lightgbm": "LightGBM",
     "lm": "LM",
     "lstm": "LSTM",
@@ -278,11 +280,56 @@ LABEL_WORDS = {
     "yolox": "YOLOX",
 }
 
-#: Whole names the word rule cannot spell, because the stem had to drop a "."
-#: (a version number) to be a Python module name.
+#: Whole names the word rule gets wrong: a stem that had to drop a "." to be a
+#: module name, or one that claims more than the model is. The stem stays, because
+#: runs and weight files look a template up by it.
 LABEL_NAMES = {
+    "hrnet_heatmap": "HRNet Heatmap small",
+    "lenet": "LeNet style CNN",
     "qwen2_5_0_5b": "Qwen2.5 0.5B",
+    "sapiens": "ViT-MAE Base (pose)",
 }
+
+#: Templates with no row, by id, and why. The file stays, because its weight file
+#: is checked against it and a clone can still upload it.
+UNLISTED = {
+    "semantic_segmentation/pytorch/segmenter": (
+        "it is SegFormer-B0, which segformer.py lists under its own name"
+    ),
+}
+
+
+#: How a label names a template's library when its name alone is not unique in
+#: its task (``distinct_labels``). One entry per framework the zoo knows.
+FRAMEWORK_LABELS = {
+    "pytorch": "PyTorch",
+    "sklearn": "scikit-learn",
+    "lifelines": "lifelines",
+    "scikit_survival": "scikit-survival",
+}
+
+
+def distinct_labels(rows: list[dict]) -> None:
+    """Make every label unique within its task, in place: rows of one task whose
+    names give one label each add their library, ``Cox PH (lifelines)``. A picker
+    lists one task, so two equal labels there cannot be told apart. Raises
+    ValueError when the library does not separate them either."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        groups.setdefault((row["category"], row["label"]), []).append(row)
+    for same in groups.values():
+        if len(same) > 1:
+            for row in same:
+                row["label"] = f"{row['label']} ({FRAMEWORK_LABELS[row['framework']]})"
+    seen: dict[tuple[str, str], str] = {}
+    for row in rows:
+        key = (row["category"], row["label"])
+        if key in seen:
+            raise ValueError(
+                f"{row['id']} and {seen[key]} are both labelled {row['label']!r} "
+                "in one task: rename one template"
+            )
+        seen[key] = row["id"]
 
 
 def label_for(name: str) -> str:
@@ -350,6 +397,22 @@ def discover(root: pathlib.Path = MODEL_ROOT) -> list[tuple[pathlib.Path, dict]]
     return found
 
 
+def template_id(path: pathlib.Path) -> str:
+    """The template's path under model_zoo/, without ".py"."""
+    return path.relative_to(MODEL_ROOT).with_suffix("").as_posix()
+
+
+def listed(
+    templates: list[tuple[pathlib.Path, dict]],
+) -> list[tuple[pathlib.Path, dict]]:
+    """``templates`` without the ``UNLISTED`` ones. Raises ValueError for an
+    ``UNLISTED`` id that is not a template: a renamed file would be listed again."""
+    gone = UNLISTED.keys() - {template_id(path) for path, _ in templates}
+    if gone:
+        raise ValueError(f"UNLISTED names no template: {', '.join(sorted(gone))}")
+    return [(path, consts) for path, consts in templates if template_id(path) not in UNLISTED]
+
+
 def upload_path(rel: pathlib.PurePosixPath) -> str:
     """The file under model_zoo/ a user passes to ``upload_model``.
 
@@ -403,7 +466,7 @@ def static_row(path: pathlib.Path, consts: dict) -> dict:
             f"{rel}: `batch_size` must be a positive int literal, got {batch!r}"
         )
     return {
-        "id": str(rel.with_suffix("")),
+        "id": template_id(path),
         "upload": upload_path(rel),
         "category": consts["category"],
         "framework": framework,
@@ -568,7 +631,7 @@ def build(committed: dict[str, dict] | None = None) -> tuple[dict, list[str]]:
     ``committed`` because this environment cannot build them."""
     committed = load_committed() if committed is None else committed
     rows, carried = [], []
-    for path, consts in discover():
+    for path, consts in listed(discover()):
         row = static_row(path, consts)
         if can_build(path, row["framework"]):
             try:
@@ -589,6 +652,7 @@ def build(committed: dict[str, dict] | None = None) -> tuple[dict, list[str]]:
                 ".github/requirements/<framework>.txt"
             )
         rows.append(row)
+    distinct_labels(rows)
     return {"version": INDEX_VERSION, "templates": rows}, carried
 
 

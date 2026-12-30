@@ -1175,22 +1175,11 @@ def test_an_unreached_inference_is_not_reported_as_an_empty_payload() -> None:
 
     `n_preds` was defaulted to `[]`, so a train-time FAIL -- NaN loss, a missing
     `image_size`, an import error -- got the same quality cause as a clean run
-    that genuinely emitted no boxes.
+    that genuinely emitted no boxes. The `[]` side is asserted by
+    ``test_the_quality_cause_is_derived_from_the_payload_not_a_template_list``.
     """
     assert sweep_mod._quality_cause(None, seeded=False) == sweep_mod.CAUSE_NOT_REACHED
     assert sweep_mod._quality_cause(None, seeded=True) == sweep_mod.CAUSE_NOT_REACHED
-
-    # The ran-and-returned-nothing direction is UNCHANGED.
-    assert sweep_mod._quality_cause([], seeded=False) == sweep_mod.CAUSE_EMPTY_PAYLOAD
-    assert (
-        sweep_mod._quality_cause([0, 0], seeded=False)
-        == sweep_mod.CAUSE_EMPTY_PAYLOAD
-    )
-    assert (
-        sweep_mod._quality_cause([3, 0], seeded=False)
-        == sweep_mod.CAUSE_RANDOM_SCORES
-    )
-    assert sweep_mod.CAUSE_NOT_REACHED != sweep_mod.CAUSE_EMPTY_PAYLOAD
 
 
 def test_sweep_takes_its_scalars_from_worst_run() -> None:

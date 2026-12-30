@@ -1,4 +1,5 @@
 """PatchTSMixer (IBM, KDD 2023). MLP-Mixer architecture for time series — patches + channel mixing without attention. Competitive with PatchTST at a fraction of the compute; the strong "do you even need a transformer" baseline."""
+import torch.nn as nn
 from transformers import PatchTSMixerConfig, PatchTSMixerForPrediction
 
 framework = "pytorch"
@@ -11,18 +12,41 @@ sequence_length = 96
 forecast_horizon = 24
 
 
+def _patch_length(sequence_length, longest):
+    """The longest patch, at most `longest`, that divides the context window."""
+    return max(d for d in range(1, min(longest, sequence_length) + 1) if sequence_length % d == 0)
+
+
+class _ToTarget(nn.Module):
+    """Returns the (B, forecast_horizon) forecast of the target column.
+
+    The target is not one of the input channels, so a learned linear map
+    reduces the model's per-channel forecasts to it.
+    """
+
+    def __init__(self, model, num_feature_points):
+        super().__init__()
+        self.model = model
+        self.to_target = nn.Linear(num_feature_points, 1)
+
+    def forward(self, past_values, *args, **kwargs):
+        out = self.model(past_values=past_values).prediction_outputs  # (B, H, C)
+        return self.to_target(out).squeeze(-1)
+
+
 def MyModel(num_feature_points=num_feature_points,
             sequence_length=sequence_length,
             forecast_horizon=forecast_horizon):
+    patch = _patch_length(sequence_length, 8)
     config = PatchTSMixerConfig(
         num_input_channels=num_feature_points,
         context_length=sequence_length,
         prediction_length=forecast_horizon,
-        patch_length=8,
-        patch_stride=8,
+        patch_length=patch,
+        patch_stride=patch,
         d_model=64,
         expansion_factor=2,
         num_layers=3,
         dropout=0.2,
     )
-    return PatchTSMixerForPrediction(config)
+    return _ToTarget(PatchTSMixerForPrediction(config), num_feature_points)
