@@ -1,4 +1,4 @@
-"""Deep narrow 16-layer transformer for MLM, ~45M params. More depth with less width for capturing hierarchical patterns."""
+"""Deep narrow 16-layer transformer for MLM, ~40M params. More depth with less width for capturing hierarchical patterns."""
 import torch
 import torch.nn as nn
 
@@ -17,7 +17,7 @@ vocab_size = 30522
 class DeepNarrowMLM(nn.Module):
     """16-layer, 384-dim, 6-head transformer encoder for masked language modeling.
 
-    ~45M parameters. Trades width for depth compared to BERT-base —
+    ~40M parameters. Trades width for depth compared to BERT-base —
     narrower hidden dimension (384 vs 768) but more layers (16 vs 12).
     Captures deeper hierarchical patterns in sequential data while
     keeping parameter count moderate.

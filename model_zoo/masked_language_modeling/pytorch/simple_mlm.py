@@ -1,4 +1,4 @@
-"""Minimal transformer encoder for MLM, ~30M params. Smoke-test model for quick iteration and pipeline validation."""
+"""Minimal transformer encoder for MLM, ~18M params. Smoke-test model for quick iteration and pipeline validation."""
 import torch
 import torch.nn as nn
 
@@ -15,7 +15,7 @@ vocab_size = 30522
 class SimpleMaskedLM(nn.Module):
     """Lightweight 4-layer transformer encoder for masked language modeling.
 
-    ~30M parameters with default settings. Intended for smoke testing the
+    ~18M parameters with default settings. Intended for smoke testing the
     MLM training pipeline — not for production quality predictions.
     """
 

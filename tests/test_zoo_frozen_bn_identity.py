@@ -135,8 +135,8 @@ _MIN_ZOO_TEMPLATES = 100
 def _declares_framework(path: pathlib.Path) -> str | None:
     """The module-level ``framework``, or ``None`` for a support module.
 
-    What separates a TEMPLATE ENTRY POINT from a helper: the metadata contract
-    in CLAUDE.md requires it of every model file, and the ``yolo_*/loss.py``
+    What separates a TEMPLATE ENTRY POINT from a helper: every model
+    file must declare it, and the ``yolo_*/loss.py``
     helpers declare none. Read statically so file SELECTION costs nothing.
     """
     try:

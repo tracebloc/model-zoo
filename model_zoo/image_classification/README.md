@@ -13,7 +13,7 @@ Categorize images into predefined labels. Every model outputs `(B, num_classes)`
 | Model | Params | When to pick |
 |---|---|---|
 | [`resnet_18.py`](pytorch/resnet_18.py) | ~11M | Fastest ResNet; baseline for quick iteration or CPU runs |
-| [`squeezenet.py`](pytorch/squeezenet.py) | ~1.2M | Extreme parameter efficiency; mobile/edge deployment |
+| [`squeezenet.py`](pytorch/squeezenet.py) | ~0.7M | Extreme parameter efficiency; mobile/edge deployment |
 | [`vgg_16.py`](pytorch/vgg_16.py) | ~138M | Canonical heavy baseline via torchvision |
 | [`vgg_custom.py`](pytorch/vgg_custom.py) | — | Custom VGG implementation; pedagogical |
 | [`wide_resnet_50_2.py`](pytorch/wide_resnet_50_2.py) | ~69M | Wider than ResNet-50; often matches deeper nets |
