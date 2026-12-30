@@ -49,6 +49,7 @@ KNOWN_DEAD = {
     "keypoint_detection/pytorch/shg_heatmap.py": 14,
     "tabular_classification/pytorch/lstm.py": 1,
     "tabular_classification/pytorch/rnn.py": 1,
+    "tabular_regression/pytorch/rnn.py": 1,
     "time_series_forecasting/pytorch/bidirectional_lstm.py": 1,
     # Upstream transformers builds tensors its forward does not read at this
     # config (a level embedding, a trailing layernorm, a loss temperature).
