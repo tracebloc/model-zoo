@@ -5,11 +5,9 @@ and shuffles the training loader, so a template that lets one row's value reach
 another row's output gives the same row a different prediction on every epoch,
 and a different one again at evaluation.
 
-That is not hypothetical. ``tabular_regression/pytorch/rnn.py`` passed its 2-D
-batch straight to ``nn.RNN``, which reads a 2-D input as an UNBATCHED
-``(seq_len, input_size)`` sequence: the rows of the batch became the timesteps
-of one sequence, and row i's output was a function of rows 0..i. The batched
-and single-row forwards differed by 3.5e-02.
+A recurrent layer does that when it is given the batch as it comes: ``nn.RNN``
+reads a 2-D input as one unbatched ``(seq_len, input_size)`` sequence, so the
+rows become its timesteps.
 
 Eval mode, so dropout cannot explain a difference, and one build per template,
 so the two forwards share weights.
@@ -26,8 +24,8 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZOO = ROOT / "model_zoo"
 
-#: Float32 noise between a batched forward and a single-row one. Measured: every
-#: template here sits at or below 3.6e-07, and the rnn.py defect at 3.5e-02.
+#: Above float32 noise between a batched forward and a single-row one (under 1e-06
+#: here), and far below what one row's value reaching another's output changes.
 TOLERANCE = 1e-05
 
 CATEGORIES = ("tabular_classification", "tabular_regression", "time_to_event_prediction")
