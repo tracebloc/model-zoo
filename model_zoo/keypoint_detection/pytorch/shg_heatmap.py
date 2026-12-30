@@ -98,21 +98,18 @@ class StackHourglass(nn.Module):
         self.hourglasses = nn.ModuleList(
             [Hourglass(4, stack_channels) for _ in range(num_stacks)]
         )
-        self.output_layers = nn.ModuleList(
-            [
-                nn.Conv2d(stack_channels, num_feature_points, kernel_size=1, stride=1, padding=0)
-                for _ in range(num_stacks)
-            ]
+        # One head, on the last hourglass. A head per stack is for intermediate
+        # supervision, which needs a loss per head; the platform's loss sees one
+        # output, so the other heads could only be built and averaged untrained.
+        self.output_layer = nn.Conv2d(
+            stack_channels, num_feature_points, kernel_size=1, stride=1, padding=0
         )
 
     def forward(self, x):
         original_size = x.shape[2:]  # Store original input size (height, width)
         x = self.pre_layers(x)
 
-        outputs = []
-        for hg, out_layer in zip(self.hourglasses, self.output_layers):
+        for hg in self.hourglasses:
             x = hg(x, original_size)
-            out = out_layer(x)
-            outputs.append(out)
 
-        return outputs[-1]  # return the heatmaps from the last stack
+        return self.output_layer(x)  # the heatmaps from the last stack
