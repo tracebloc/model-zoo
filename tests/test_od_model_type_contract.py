@@ -89,7 +89,7 @@ def _read_model_type(path: pathlib.Path) -> str | None:
 def _read_framework(path: pathlib.Path) -> str | None:
     """The module-level ``framework``, or ``None`` for a support module.
 
-    Every model file declares it (the metadata contract in CLAUDE.md); the
+    Every model file declares it; the
     ``yolo_*/loss.py`` helpers do not. A SECOND, INDEPENDENT regex from
     ``_read_model_type`` on purpose — the guard below compares the two readers'
     verdicts, and one reader answering for both would make that comparison

@@ -1186,7 +1186,7 @@ def guard_no_stateful_normalisation(module) -> None:
         f"{module.__name__}: BatchNorm-family layer(s) {stateful}. Their "
         f"running statistics are buffers the averaging service ships and "
         f"averages every round, and they average badly across non-IID clients. "
-        f"Use GroupNorm (see CLAUDE.md). Note the PARAMETER COUNT DOES NOT "
+        f"Use GroupNorm. Note the PARAMETER COUNT DOES NOT "
         f"MOVE when you do this, so the published-architecture guard stays "
         f"green — this is the only thing that catches it."
     )

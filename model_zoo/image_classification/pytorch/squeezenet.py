@@ -1,4 +1,4 @@
-"""SqueezeNet via torchvision, ~1.2M params. Extreme parameter efficiency; pick for mobile or edge deployment."""
+"""SqueezeNet via torchvision, ~0.7M params. Extreme parameter efficiency; pick for mobile or edge deployment."""
 import torchvision
 import torch.nn as nn
 
