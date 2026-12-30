@@ -45,8 +45,6 @@ KNOWN_DEAD = {
     "keypoint_detection/pytorch/cpn.py": 6,
     "keypoint_detection/pytorch/cpn_heatmap.py": 6,
     "keypoint_detection/pytorch/faster_rcnn_sppe.py": 6,
-    # TODO(tracebloc/model-zoo#773): inert recurrences.
-    "time_series_forecasting/pytorch/bidirectional_lstm.py": 1,
     # Upstream transformers builds tensors its forward does not read at this
     # config (a level embedding, a trailing layernorm, a loss temperature).
     # Not the template's to fix; listed so a change upstream is noticed.
