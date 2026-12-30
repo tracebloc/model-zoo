@@ -95,29 +95,23 @@ class StackHourglass(nn.Module):
         self.hourglasses = nn.ModuleList(
             [Hourglass(4, stack_channels) for _ in range(num_stacks)]
         )
-        self.output_layers = nn.ModuleList(
-            [
-                nn.Sequential(
-                    nn.AdaptiveAvgPool2d((1, 1)),
-                    nn.Flatten(),
-                    nn.Linear(stack_channels, num_feature_points * 3),
-                )
-                for _ in range(num_stacks)
-            ]
+        # One head, on the last hourglass. A head per stack is for intermediate
+        # supervision, which needs a loss per head; the platform's loss sees one
+        # output, so the other heads could only be built and averaged untrained.
+        self.output_layer = nn.Sequential(
+            nn.AdaptiveAvgPool2d((1, 1)),
+            nn.Flatten(),
+            nn.Linear(stack_channels, num_feature_points * 3),
         )
 
     def forward(self, x):
         x = self.pre_layers(x)
 
-        outputs = []
-        for hg, out_layer in zip(self.hourglasses, self.output_layers):
+        for hg in self.hourglasses:
             x = hg(x)
-            out = out_layer(x)
 
-            # Ensure the tensor has appropriate dimensions
-            batchsize = out.shape[0]
-            out = out.view(batchsize, self.num_feature_points, 3)
+        out = self.output_layer(x)
 
-            outputs.append(out)
-
-        return outputs[-1]  # return last stack result
+        # Ensure the tensor has appropriate dimensions
+        batchsize = out.shape[0]
+        return out.view(batchsize, self.num_feature_points, 3)
