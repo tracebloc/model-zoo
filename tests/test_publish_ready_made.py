@@ -195,6 +195,27 @@ def test_a_connection_that_keeps_dropping_is_an_error_after_the_last_retry(zoo, 
     assert slept == [5.0, 10.0, 20.0]
 
 
+def test_an_unreachable_backend_is_waited_for_once_not_once_per_template(zoo, monkeypatch, capsys):
+    monkeypatch.setenv("TRACEBLOC_PUBLISH_URL", URL)
+    monkeypatch.setenv("TRACEBLOC_PUBLISH_TOKEN", "t")
+    slept = []
+    backend = Backend(*[ConnectionRefusedError("refused")] * (tool.RETRIES + 2))
+    assert tool.main([], root=zoo, transport=backend, sleep=slept.append) == 1
+    assert slept == [5.0, 10.0, 20.0]
+    assert backend.answers == [], "the second template is still tried, once"
+    assert capsys.readouterr().out.count("refused") == 2
+
+
+def test_a_backend_that_answers_again_gets_its_retries_back(zoo):
+    slept = []
+    item = tool.template(zoo, tool.index_rows(zoo)[0])
+    link = tool.Link(down=True)
+    assert tool.publish(URL, "t", item, Backend(ok()), slept.append, link)[0]
+    again = Backend(ConnectionResetError("reset"), ok())
+    assert tool.publish(URL, "t", item, again, slept.append, link)[0]
+    assert slept == [5.0]
+
+
 @pytest.mark.parametrize("timeout", [TimeoutError("late"), urllib.error.URLError(TimeoutError("late"))])
 def test_a_timeout_is_not_tried_again(zoo, timeout):
     slept = []
