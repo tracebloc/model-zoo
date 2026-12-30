@@ -3,8 +3,7 @@
 store — the fetch hook `.github/workflows/verify-dumps-engine-pin.yml` calls
 (hosting per the hosting decision: a private S3 bucket, prefix ``zoo-weights/``).
 
-The zoo never ships weight files in git (see CLAUDE.md "Weight file
-convention"); the SDK uploads whatever ``<base>_weights.pkl`` sibling sits next
+The zoo never ships weight files in git; the SDK uploads whatever ``<base>_weights.pkl`` sibling sits next
 to the template ``.py`` at ``upload_model(..., weights=True)`` time. This tool
 is the staging step:
 
