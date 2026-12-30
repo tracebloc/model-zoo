@@ -1,4 +1,4 @@
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://python.org) [![Platform](https://img.shields.io/badge/platform-tracebloc-00C9A7.svg)](https://ai.tracebloc.io)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/python-3.11%20to%203.14-blue.svg)](https://python.org) [![Platform](https://img.shields.io/badge/platform-tracebloc-00C9A7.svg)](https://ai.tracebloc.io)
 
 # tracebloc Model Zoo 🧠
 
@@ -60,9 +60,9 @@ Not limited to this zoo. Any model that follows the [model structure requirement
 
 ## Pretrained weights
 
-Models in this zoo do not ship pretrained weights. Each model loads weights through its underlying library at runtime — torchvision's `weights="DEFAULT"`, HuggingFace's `from_pretrained()`, or training from scratch.
+Models in this zoo do not ship pretrained weights and download none: each one builds with freshly initialized weights.
 
-If you're uploading **your own** model and want to bundle pretrained weights with it, name the weights file `mymodel_weights.pkl` and place it in the same directory as `mymodel.py`. The platform will pick it up automatically.
+To start from pretrained weights, name the weights file `mymodel_weights.pkl`, place it in the same directory as `mymodel.py`, and upload the model with `weights=True`: `user.upload_model("path/to/mymodel.py", weights=True)`.
 
 ## Links
 
