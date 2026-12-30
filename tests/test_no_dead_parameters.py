@@ -39,14 +39,13 @@ SKIP_MODEL_TYPES = {"rcnn"}
 #: to do about it. An entry is a debt, not a dispensation: the test fails when a
 #: listed template turns out to be clean, so a fix removes its line here.
 KNOWN_DEAD = {
-    # TODO(tracebloc/model-zoo#772): the FPN's finer levels never reach the head.
-    "keypoint_detection/pytorch/cpn.py": 12,
-    "keypoint_detection/pytorch/cpn_heatmap.py": 12,
-    # TODO(tracebloc/model-zoo#772): the FPN levels the head never reads.
+    # The 3x3 smoothing conv of each pyramid level the head does not read. The
+    # head reads the finest level, so every lateral conv trains; removing these
+    # would change the state-dict keys, and so a hosted seed.
+    "keypoint_detection/pytorch/cpn.py": 6,
+    "keypoint_detection/pytorch/cpn_heatmap.py": 6,
     "keypoint_detection/pytorch/faster_rcnn_sppe.py": 6,
-    # TODO(tracebloc/model-zoo#773): computed heads and inert recurrences.
-    "keypoint_detection/pytorch/shg.py": 14,
-    "keypoint_detection/pytorch/shg_heatmap.py": 14,
+    # TODO(tracebloc/model-zoo#773): inert recurrences.
     "tabular_classification/pytorch/lstm.py": 1,
     "tabular_classification/pytorch/rnn.py": 1,
     "tabular_regression/pytorch/rnn.py": 1,
