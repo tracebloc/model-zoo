@@ -64,6 +64,8 @@ Models in this zoo do not ship pretrained weights and download none: each one bu
 
 To start from pretrained weights, name the weights file `mymodel_weights.pkl`, place it in the same directory as `mymodel.py`, and upload the model with `weights=True`: `user.upload_model("path/to/mymodel.py", weights=True)`.
 
+For some zoo models, such as `distilgpt2`, tracebloc hosts matching weights. Download them next to the model file with `user.fetch_seed_weights("distilgpt2", directory="path/to/its/folder")`, then upload with `weights=True`.
+
 ## Links
 
 [Platform](https://ai.tracebloc.io/) · [Docs](https://docs.tracebloc.io/) · [Training notebook](https://github.com/tracebloc/quickstart/blob/main/notebooks/traceblocTrainingGuide.ipynb) · [PyPI package](https://pypi.org/project/tracebloc-package/) · [Discord](https://discord.gg/tracebloc)
