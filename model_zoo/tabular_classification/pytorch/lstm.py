@@ -13,10 +13,8 @@ category = "tabular_classification"
 class SimpleLSTM(nn.Module):
     def __init__(self, input_size=num_feature_points, hidden_size=128):
         super(SimpleLSTM, self).__init__()
-        # A dense encoder, not a recurrence: a table row is one observation, so
-        # there is no axis to recur over. Over a length-1 sequence an nn.LSTM
-        # reduces to gates on x alone and never uses its recurrent weights.
-        # Two layers keep this the wider of the two tabular baselines.
+        # Dense, not recurrent: one row is a length-1 sequence, where an nn.LSTM
+        # is gates on x alone. Two layers keep this the wider tabular baseline.
         self.encoder = nn.Sequential(
             nn.Linear(input_size, hidden_size),
             nn.Tanh(),
