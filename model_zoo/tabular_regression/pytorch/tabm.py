@@ -17,9 +17,8 @@ class _EnsembleLinear(nn.Module):
         super().__init__()
         self.shared = nn.Linear(in_f, out_f)
         # Per-member rank-1 multiplicative adapter (BatchEnsemble-style).
-        # Random signs, not ones: identical adapters make every member the same
-        # function of the input, receiving the same gradient, so the ensemble
-        # would average one model with itself for the whole run.
+        # Random signs, not ones: identical adapters receive the same gradient, so
+        # every member would stay the same function for the whole run.
         self.r = nn.Parameter(torch.randint(0, 2, (k, in_f)).float() * 2 - 1)
         self.s = nn.Parameter(torch.randint(0, 2, (k, out_f)).float() * 2 - 1)
 
@@ -41,6 +40,7 @@ class MyModel(nn.Module):
         self.act = nn.GELU()
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         b = x.shape[0]
         x = x.unsqueeze(1).expand(b, self.k, -1)
         x = self.act(self.norm1(self.l1(x)))

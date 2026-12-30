@@ -1,4 +1,5 @@
 """Fully Connected Network (MLP) for tabular regression. Default deep-learning baseline."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -19,6 +20,7 @@ class SimpleFCN(nn.Module):
         self.relu = nn.ReLU()
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         x = self.relu(self.fc1(x))
         x = self.relu(self.fc2(x))
         x = self.fc3(x)

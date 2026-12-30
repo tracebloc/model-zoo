@@ -68,8 +68,8 @@ importance; direction is not meaningful for a forest.
 |---|---|
 | [`fcn.py`](pytorch/fcn.py) | MLP baseline; default deep-learning choice |
 | [`cnn.py`](pytorch/cnn.py) | 1D CNN; use when feature order matters |
-| [`lstm.py`](pytorch/lstm.py) | LSTM; rows as sequences |
-| [`rnn.py`](pytorch/rnn.py) | Simple RNN; short sequences |
+| [`lstm.py`](pytorch/lstm.py) | Two-layer dense encoder; no recurrence, despite the filename |
+| [`rnn.py`](pytorch/rnn.py) | One-layer dense encoder; no recurrence, despite the filename |
 
 ## Dataset expectations
 

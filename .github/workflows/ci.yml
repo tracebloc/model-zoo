@@ -72,7 +72,40 @@ jobs:
       - name: The pinned SDK's upload checks pass on every template as cloned
         env:
           MODEL_ZOO_SDK_UPLOAD: "1"
+          # Empty: the per-family training rows run in sdk-train, below.
+          MODEL_ZOO_SDK_TRAIN_FAMILIES: ""
         run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py tests/test_forecasting_trainable.py -v
+
+  # ── Every template of a category no other test trains, through the SDK ──
+  #
+  # tests/test_sdk_upload_from_clone.py's test_the_sdk_trains_every_template_of_its_family:
+  # the pinned SDK's whole local upload check, so a training step through the
+  # platform's own task handler, on every template of its TRAIN_FAMILIES. One shard
+  # per family, so no shard outlasts test-pytorch; sdk-upload above keeps the
+  # folder templates and the smallest template of each category.
+  sdk-train:
+    name: sdk-train (${{ matrix.family }})
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [text, language_model, vision]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            .github/requirements/pytorch.txt
+            .github/requirements/sdk.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/sdk.txt
+      - name: Every ${{ matrix.family }} template takes a training step through the pinned SDK
+        env:
+          MODEL_ZOO_SDK_UPLOAD: "1"
+          MODEL_ZOO_SDK_TRAIN_FAMILIES: ${{ matrix.family }}
+        run: pytest tests/test_sdk_upload_from_clone.py -v -k test_the_sdk_trains_every_template_of_its_family
 
   # ── The category gate: model_zoo/ against the ingestor's published enum ──
   #
@@ -339,7 +372,7 @@ jobs:
   # skipped check reads as passing. The judge is org-config's template, unchanged
   # (the audit compares its steps); a need that gains an `if:` skips on purpose.
   ci-gate:
-    needs: [ruff, sdk-upload, ingest-schema-guard, category-contract, push-verdict]
+    needs: [ruff, sdk-upload, sdk-train, ingest-schema-guard, category-contract, push-verdict]
     if: always()
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5

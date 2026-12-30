@@ -93,6 +93,12 @@ def _tabular_classification(torch, m):
     return (x,), y, torch.nn.functional.cross_entropy
 
 
+def _tabular_regression(torch, m):
+    x = torch.randn(8, m.num_feature_points)
+    x[0, 0] = float("nan")  # the platform's tables carry missing values
+    return (x,), torch.randn(8, m.output_classes), torch.nn.functional.mse_loss
+
+
 def _time_series_classification(torch, m):
     n = max(4, m.output_classes)  # every class, the last included, appears in the batch
     x = torch.randn(n, m.sequence_length, m.num_feature_points)
@@ -114,6 +120,7 @@ TORCH_CASES = {
     "semantic_segmentation/pytorch/unet.py": _semantic_segmentation,
     "text_classification/pytorch/simple_text.py": _text_classification,
     "tabular_classification/pytorch/fcn.py": _tabular_classification,
+    "tabular_regression/pytorch/fcn.py": _tabular_regression,
     "time_series_classification/pytorch/gru.py": _time_series_classification,
     "time_series_forecasting/pytorch/gru.py": _time_series_forecasting,
 }
@@ -139,7 +146,7 @@ SKLEARN_CASES = _estimator_rows("sklearn", "tabular_classification")
 SKLEARN_REGRESSION_CASES = _estimator_rows("sklearn", "tabular_regression")
 SURVIVAL_CASES = _estimator_rows("scikit_survival", "time_to_event_prediction")
 
-#: Templates that cannot fit, or fit and learn nothing, today: each with its bug and
+#: Templates that cannot fit, or fit and learn nothing: each with its bug and
 #: the error that shows it. Strict: one that starts passing goes red until its entry
 #: is removed.
 CANNOT_FIT = {
@@ -234,7 +241,17 @@ def test_the_index_lists_every_estimator_family() -> None:
     assert SKLEARN_CASES and SKLEARN_REGRESSION_CASES and SURVIVAL_CASES
     unknown = set(CANNOT_FIT) - {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
     assert not unknown, f"CANNOT_FIT names templates no case fits: {sorted(unknown)}"
-    ids = {r["id"] for r in json.loads(INDEX.read_text(encoding="utf-8"))["templates"]}
+    rows = json.loads(INDEX.read_text(encoding="utf-8"))["templates"]
+    cased = {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
+    left_out = [
+        r["id"]
+        for r in rows
+        if r["framework"] in ("sklearn", "scikit_survival")
+        and r["upload"] not in cased
+        and r["id"] not in FIT_ELSEWHERE
+    ]
+    assert not left_out, f"no case fits these templates: {left_out}"
+    ids = {r["id"] for r in rows}
     for template, test in FIT_ELSEWHERE.items():
         assert template in ids, f"FIT_ELSEWHERE names {template}, which the index does not list"
         assert template.split("/")[-1] in (ROOT / test).read_text(encoding="utf-8"), (

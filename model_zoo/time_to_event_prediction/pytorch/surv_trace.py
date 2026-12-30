@@ -37,6 +37,7 @@ class MyModel(nn.Module):
         self.head = nn.Linear(d_model, num_durations)
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         # x: (B, F)
         tok = self.feat_embed(x.unsqueeze(-1))  # (B, F, D)
         cls = self.cls.expand(x.size(0), -1, -1)
