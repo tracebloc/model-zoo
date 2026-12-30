@@ -49,6 +49,9 @@ def MyModel(num_feature_points=num_feature_points,
         num_attention_heads=4,
         num_hidden_layers=3,
         ffn_dim=256,
-        dropout=0.2,
+        # PatchTSTConfig has no `dropout`; it ignores one without an error.
+        positional_dropout=0.2,
+        path_dropout=0.2,
+        ff_dropout=0.2,
     )
     return _ToTarget(PatchTSTForPrediction(config), num_feature_points)
