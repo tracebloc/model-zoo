@@ -376,10 +376,10 @@ jobs:
           PUSH_VERDICT_BASE: ${{ github.event.repository.default_branch }}
         run: python3 -I .org-config-tools/scripts/push_verdict.py step
 
-  # ── One required context for every job above ──
+  # ── One verdict for every job above ──
   #
-  # Branch protection requires `ci-gate` alone, so a job added to or renamed in
-  # `needs:` changes what is required without touching protection. `if: always()`
+  # Which checks are required is set in branch protection; `ci-gate` is not among
+  # them. It reports one result for all of `needs:`. `if: always()`
   # makes it report on every run: without it, a failed need SKIPS this job, and a
   # skipped check reads as passing. The judge is org-config's template, unchanged
   # (the audit compares its steps); a need that gains an `if:` skips on purpose.
