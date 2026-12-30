@@ -47,6 +47,12 @@ def _load(path: pathlib.Path):
     return module
 
 
+@pytest.fixture(autouse=True)
+def _in_a_temporary_folder(tmp_path, monkeypatch) -> None:
+    """CatBoost writes its logs into the working directory when it fits."""
+    monkeypatch.chdir(tmp_path)
+
+
 def _build(module):
     entry = getattr(module, "main_class", None) or module.main_method
     return getattr(module, entry)()
