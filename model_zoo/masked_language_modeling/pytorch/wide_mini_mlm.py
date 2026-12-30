@@ -1,4 +1,4 @@
-"""Wide but shallow HF BERT for MLM, ~35M params. PEFT auto-detects LoRA targets — no fallback needed."""
+"""Wide but shallow HF BERT for MLM, ~29M params. PEFT auto-detects LoRA targets — no fallback needed."""
 from transformers import BertForMaskedLM, BertConfig
 
 framework = "pytorch"
@@ -23,7 +23,7 @@ vocab_size = 30522
 class WideMiniMLM(BertForMaskedLM):
     """4-layer, 512-dim, 8-head HuggingFace BERT for masked language modeling.
 
-    ~35M parameters. Subclasses BertForMaskedLM so PEFT can auto-detect
+    ~29M parameters. Subclasses BertForMaskedLM so PEFT can auto-detect
     LoRA target modules (query, key, value) without fallback scanning.
     """
 

@@ -47,8 +47,8 @@ OD_ROOT = ROOT / "model_zoo" / "object_detection"
 def declares_framework(path: pathlib.Path) -> str | None:
     """The module-level ``framework``, or ``None`` for a support module.
 
-    This is what separates a TEMPLATE ENTRY POINT from a helper: the
-    metadata contract in CLAUDE.md requires it of every model file, and
+    This is what separates a TEMPLATE ENTRY POINT from a helper: every
+    model file must declare it, and
     the ``yolo_*/loss.py`` helpers declare none. Read statically so file
     SELECTION costs nothing in the CI jobs that cannot import torch.
     """

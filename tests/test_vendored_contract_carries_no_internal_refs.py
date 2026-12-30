@@ -16,8 +16,7 @@ with
 — a straight overwrite with raw upstream bytes, which re-introduces every
 citation the scrub removed, into a public repo, with no step in between saying
 to take them out again. The recipe now names the scrub; this test is what makes
-the recipe's claim checkable rather than another line of prose (CLAUDE.md
-rule 7).
+the recipe's claim checkable rather than another line of prose.
 
 It reads the file's BYTES, not its parsed fields: a citation can appear in any
 string, in a key this test has never heard of, or in a comment-shaped value, and
