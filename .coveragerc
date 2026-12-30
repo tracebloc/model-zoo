@@ -19,6 +19,7 @@ source_dirs =
 relative_files = True
 
 [report]
-fail_under = 0
+# 88.3% on this PR's first run (develop at c0c920f), rounded down.
+fail_under = 88
 precision = 1
 skip_empty = True
