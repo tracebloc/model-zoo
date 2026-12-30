@@ -191,6 +191,10 @@ def cmd_check(zoo: Path, verdict: Path) -> int:
             file=sys.stderr,
         )
         return 1
+    if not results:
+        # An all-skipped verdict passes: a change to one oversized template has it.
+        print("the verdict names no template, and that is not a pass", file=sys.stderr)
+        return 2
     return 0
 
 
