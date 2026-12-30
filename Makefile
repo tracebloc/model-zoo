@@ -45,7 +45,7 @@ help:
 	@echo "tracebloc/model-zoo — make targets"
 	@echo
 	@echo "  pre-push    ruff — what the pre-push hook runs; the tests run in CI"
-	@echo "  check       ruff + the model-contract tests"
+	@echo "  check       ruff + all of pytest tests/, in the active environment"
 	@echo "  check-all   the same, verbose — CI's extra width is three framework envs"
 	@echo "  setup       pip install the lint + FRAMEWORK requirement sets; installs the pre-push hook"
 	@echo "  install-hooks  (re)install the git pre-push hook that runs 'make pre-push'"
