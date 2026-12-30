@@ -139,7 +139,7 @@ SKLEARN_CASES = _estimator_rows("sklearn", "tabular_classification")
 SKLEARN_REGRESSION_CASES = _estimator_rows("sklearn", "tabular_regression")
 SURVIVAL_CASES = _estimator_rows("scikit_survival", "time_to_event_prediction")
 
-#: Templates that cannot fit, or fit and learn nothing, today: each with its bug and
+#: Templates that cannot fit, or fit and learn nothing: each with its bug and
 #: the error that shows it. Strict: one that starts passing goes red until its entry
 #: is removed.
 CANNOT_FIT = {
@@ -234,7 +234,17 @@ def test_the_index_lists_every_estimator_family() -> None:
     assert SKLEARN_CASES and SKLEARN_REGRESSION_CASES and SURVIVAL_CASES
     unknown = set(CANNOT_FIT) - {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
     assert not unknown, f"CANNOT_FIT names templates no case fits: {sorted(unknown)}"
-    ids = {r["id"] for r in json.loads(INDEX.read_text(encoding="utf-8"))["templates"]}
+    rows = json.loads(INDEX.read_text(encoding="utf-8"))["templates"]
+    cased = {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
+    left_out = [
+        r["id"]
+        for r in rows
+        if r["framework"] in ("sklearn", "scikit_survival")
+        and r["upload"] not in cased
+        and r["id"] not in FIT_ELSEWHERE
+    ]
+    assert not left_out, f"no case fits these templates: {left_out}"
+    ids = {r["id"] for r in rows}
     for template, test in FIT_ELSEWHERE.items():
         assert template in ids, f"FIT_ELSEWHERE names {template}, which the index does not list"
         assert template.split("/")[-1] in (ROOT / test).read_text(encoding="utf-8"), (
