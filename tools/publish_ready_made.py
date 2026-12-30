@@ -18,6 +18,7 @@ token is never printed. Standard library only.
 from __future__ import annotations
 
 import argparse
+import http.client
 import io
 import json
 import os
@@ -42,7 +43,8 @@ ENDPOINT = "ready-made-models/publish/"
 #: The backend's busy answers: 429 when it is at capacity, 503 when its model
 #: checks are. Neither published anything, so the template is sent again.
 BUSY = (429, 503)
-#: A busy backend is asked again at most this many times.
+#: A busy backend, or one that dropped the connection, is asked again at most
+#: this many times.
 RETRIES = 3
 #: The shortest wait before the first retry, doubled for each one after it.
 #: ``Retry-After`` can ask for a longer wait, up to ``MAX_WAIT_S``.
@@ -188,14 +190,25 @@ def retry_wait(headers: dict, attempt: int) -> float:
     return float(min(max(seconds, WAIT_S * 2**attempt), MAX_WAIT_S))
 
 
+@dataclass
+class Link:
+    """The run's connection to the backend. ``down`` once a template used up its
+    retries on dropped connections, until the backend answers again: waiting
+    anew for every template could use up the whole run."""
+
+    down: bool = False
+
+
 def publish(
     url: str,
     token: str,
     item: Template,
     transport: Send = send,
     sleep: Callable[[float], None] = time.sleep,
+    link: Optional[Link] = None,
 ) -> tuple[bool, str]:
     """Whether ``item`` was published, and its line."""
+    link = link or Link()
     data, content_type = form(item)
     for attempt in range(RETRIES + 1):
         request = urllib.request.Request(
@@ -206,8 +219,17 @@ def publish(
         )
         try:
             status, headers, body = transport(request)
-        except (urllib.error.URLError, OSError) as error:
+        except (http.client.HTTPException, OSError) as error:
+            # Sent again: a template that did arrive is answered "unchanged".
+            # Not after a timeout, whose repeats could use up the whole run.
+            timed_out = isinstance(getattr(error, "reason", error), TimeoutError)
+            if not timed_out and not link.down:
+                if attempt < RETRIES:
+                    sleep(retry_wait({}, attempt))
+                    continue
+                link.down = True
             return False, f"error      {item.id}: {error}"
+        link.down = False
         if status in BUSY and attempt < RETRIES:
             sleep(retry_wait(headers, attempt))
             continue
@@ -233,7 +255,10 @@ def target() -> tuple[str, str]:
 
 
 def main(
-    argv: Optional[Sequence[str]] = None, root: Path = ROOT, transport: Send = send
+    argv: Optional[Sequence[str]] = None,
+    root: Path = ROOT,
+    transport: Send = send,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--template", action="append", default=[])
@@ -251,6 +276,7 @@ def main(
         sys.stderr.write(f"{error}\n")
         return 2
     failed = 0
+    link = Link()
     for row in rows:
         if wanted and row["id"] not in wanted:
             continue
@@ -263,7 +289,7 @@ def main(
                 tokenizer = f" + {item.tokenizer.name}" if item.tokenizer else ""
                 ok, line = True, f"would send {item.id}: {item.path.name}{tokenizer}"
             else:
-                ok, line = publish(url, token, item, transport)
+                ok, line = publish(url, token, item, transport, sleep, link)
         failed += not ok
         sys.stdout.write(line + "\n")
     if failed:

@@ -1,4 +1,4 @@
-"""Mid-size 6-layer transformer for MLM, ~50M params. Balanced speed/quality for moderate datasets."""
+"""Mid-size 6-layer transformer for MLM, ~35M params. Balanced speed/quality for moderate datasets."""
 import torch
 import torch.nn as nn
 
@@ -17,7 +17,7 @@ vocab_size = 30522
 class MediumMLM(nn.Module):
     """6-layer, 512-dim transformer encoder for masked language modeling.
 
-    ~50M parameters. Offers a middle ground between the lightweight
+    ~35M parameters. Offers a middle ground between the lightweight
     SimpleMaskedLM and the full BERT-base NetMedGPTScratch — suitable
     for datasets with 100K–1M sequences.
     """

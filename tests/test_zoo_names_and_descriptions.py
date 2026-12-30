@@ -45,14 +45,6 @@ OTHER_SIZE = {
     # The size of the backbone alone, and the text says so.
     "object_detection/pytorch/faster_rcnn_swin_t",
     "object_detection/pytorch/fcos_swin_t",
-    # The text is wrong.
-    "image_classification/pytorch/squeezenet",
-    "masked_language_modeling/pytorch/conv_mlm",
-    "masked_language_modeling/pytorch/deep_narrow_mlm",
-    "masked_language_modeling/pytorch/medium_mlm",
-    "masked_language_modeling/pytorch/simple_mlm",
-    "masked_language_modeling/pytorch/tiny_mlm",
-    "masked_language_modeling/pytorch/wide_mini_mlm",
 }
 
 #: Models of one task that build one network and differ in the weights they start from.

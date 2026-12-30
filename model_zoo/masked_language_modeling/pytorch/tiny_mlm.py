@@ -1,4 +1,4 @@
-"""Ultra-light 2-layer transformer for MLM, ~5M params. Fastest smoke-test model for pipeline validation."""
+"""Ultra-light 2-layer transformer for MLM, ~8M params. Fastest smoke-test model for pipeline validation."""
 import torch
 import torch.nn as nn
 
@@ -17,7 +17,7 @@ vocab_size = 30522
 class TinyMLM(nn.Module):
     """2-layer, 128-dim transformer encoder for masked language modeling.
 
-    ~5M parameters. Trains in seconds on CPU — use for verifying the
+    ~8M parameters. Trains in seconds on CPU — use for verifying the
     end-to-end MLM pipeline before committing GPU time.
     """
 
