@@ -1,14 +1,8 @@
 """No template carries a trainable parameter that cannot be trained.
 
 A parameter whose gradient is always zero is dead weight: it is averaged
-across edges every federated round and stored in every weight file, and it is
-invisible -- the template constructs, takes a training step, and passes every
-other test in this suite. Four templates shipped that way, found by a review
-rather than by CI: CPN builds a feature pyramid and reads one level of it
-(2,229,760 values untouched), the stacked hourglasses compute eight output
-heads and return one, and three recurrent templates feed their layer a
-length-1 sequence, where the recurrent weight only ever multiplies a zero
-state.
+across edges every federated round and stored in every weight file, while the
+template still constructs and takes a training step.
 
 ONE BACKWARD, NO LOSS. The check sums the squares of the model's output
 tensors and backwards that, so it needs an INPUT per category and not a label
@@ -130,6 +124,20 @@ def _tensors(output):
     return []
 
 
+def _dead_parameters(model, args, kwargs) -> list[str]:
+    """Trainable parameters one backward on the outputs never reaches."""
+    model.train()
+    outputs = _tensors(model(*args, **kwargs))
+    assert outputs, "the forward returned no float tensor"
+    sum((tensor.float() ** 2).mean() for tensor in outputs).backward()
+    return sorted(
+        name
+        for name, parameter in model.named_parameters()
+        if parameter.requires_grad
+        and (parameter.grad is None or not parameter.grad.any())
+    )
+
+
 def test_templates_were_found() -> None:
     """Guard the guard: the scan drives the parametrization below."""
     found = _templates()
@@ -151,18 +159,8 @@ def test_every_trainable_parameter_can_receive_a_gradient(path: pathlib.Path) ->
     if size > MAX_PARAMETERS:
         pytest.skip(f"{size:,} parameters: too large to build and backward on a CI runner")
 
-    model.train()
     args, kwargs = _inputs(torch, module, model, path)
-    outputs = _tensors(model(*args, **kwargs))
-    assert outputs, f"{path.relative_to(ZOO)}: the forward returned no float tensor"
-    sum((tensor.float() ** 2).mean() for tensor in outputs).backward()
-
-    dead = sorted(
-        name
-        for name, parameter in model.named_parameters()
-        if parameter.requires_grad
-        and (parameter.grad is None or not parameter.grad.any())
-    )
+    dead = _dead_parameters(model, args, kwargs)
     rel = str(path.relative_to(ZOO))
     if rel in KNOWN_DEAD:
         assert dead, f"{rel} is listed as known-dead and is now clean: remove its line"
@@ -177,7 +175,7 @@ def test_every_trainable_parameter_can_receive_a_gradient(path: pathlib.Path) ->
 
 
 def test_guard_rejects_a_model_with_an_unreachable_branch() -> None:
-    """The guard, shown going red, on the shape all seven real cases have."""
+    """The guard's own check, shown going red on a layer the forward never calls."""
     torch = pytest.importorskip("torch", reason="pytorch not installed in this CI job")
     nn = torch.nn
 
@@ -190,11 +188,5 @@ def test_guard_rejects_a_model_with_an_unreachable_branch() -> None:
         def forward(self, x):
             return self.used(x)
 
-    model = BuildsWhatItDoesNotUse()
-    (model(torch.randn(2, 4)) ** 2).mean().backward()
-    dead = sorted(
-        name
-        for name, parameter in model.named_parameters()
-        if parameter.grad is None or not parameter.grad.any()
-    )
+    dead = _dead_parameters(BuildsWhatItDoesNotUse(), (torch.randn(2, 4),), {})
     assert dead == ["unused.bias", "unused.weight"]
