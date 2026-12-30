@@ -12,7 +12,9 @@ is the staging step:
                       the source of truth for what the store should hold.
   * ``upload``      — push every dump + the manifest to the store.
                       Content-addressed layout so re-uploads are idempotent and
-                      a corrupted object can never silently shadow a good one:
+                      a corrupted object can never silently shadow a good one.
+                      Every dump is checked against the manifest first, and
+                      nothing is sent unless all of them match:
                         <STORE>/<template>/<sha256[:12]>/<template>_weights.pkl
                         <STORE>/manifest.json
   * ``fetch T``     — pull template T's dump from the store to --dest,
@@ -168,8 +170,8 @@ def cmd_manifest(staging: str) -> None:
     print(f"manifest.json: {len(entries)} entries")
 
 
-def cmd_verify(staging: str) -> None:
-    manifest = _load_manifest(staging)
+def _verify_staged(staging: str, manifest: dict) -> int:
+    """Print one line per entry; how many are missing or not what it records."""
     bad = 0
     for tpl, meta in sorted(manifest["entries"].items()):
         f = os.path.join(staging, tpl, meta["file"])
@@ -180,12 +182,22 @@ def cmd_verify(staging: str) -> None:
         ok = _sha256(f) == meta["sha256"]
         print(f"{'OK      ' if ok else 'MISMATCH'} {tpl}")
         bad += 0 if ok else 1
-    sys.exit(1 if bad else 0)
+    return bad
+
+
+def cmd_verify(staging: str) -> None:
+    sys.exit(1 if _verify_staged(staging, _load_manifest(staging)) else 0)
 
 
 def cmd_upload(staging: str) -> None:
     store = _store_uri()
     manifest = _load_manifest(staging)
+    bad = _verify_staged(staging, manifest)
+    if bad:
+        sys.exit(
+            f"nothing uploaded: {bad} staged dump(s) are missing or differ from "
+            "manifest.json; rebuild it with `manifest`, or restore the files"
+        )
     for tpl, meta in sorted(manifest["entries"].items()):
         src = os.path.join(staging, tpl, meta["file"])
         dst = f"{store}/{tpl}/{meta['sha256'][:12]}/{meta['file']}"
