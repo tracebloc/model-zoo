@@ -526,7 +526,7 @@
       "label": "SHG",
       "batch": 26,
       "forecast_window": null,
-      "params": 124161408,
+      "params": 124075056,
       "averageable": true
     },
     {
@@ -538,7 +538,7 @@
       "label": "SHG Heatmap",
       "batch": 26,
       "forecast_window": null,
-      "params": 124095616,
+      "params": 124066832,
       "averageable": true
     },
     {
