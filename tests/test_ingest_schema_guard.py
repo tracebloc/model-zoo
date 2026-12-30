@@ -34,6 +34,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 DRIFT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "category-drift.yml"
 TOOL_REL = "tools/ingest_category_contract.py"
+#: What the tool imports from its own folder.
+TOOL_IMPORTS = ("tools/open_url.py",)
 VENDORED_REL = "tests/contracts/tracebloc_ingestor/ingest_categories.v1.json"
 GUARD_JOB = "ingest-schema-guard"
 GUARD_STEP = "Assert the vendored category enum matches the producer's"
@@ -329,7 +331,7 @@ def _write_schema(producer: Path, enum, rel: str | None = None) -> None:
 
 def _stage_repo(tmp_path: Path) -> Path:
     root = tmp_path / "checkout"
-    for rel in (TOOL_REL, VENDORED_REL):
+    for rel in (TOOL_REL, *TOOL_IMPORTS, VENDORED_REL):
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes((REPO_ROOT / rel).read_bytes())

@@ -1,4 +1,5 @@
 """Small feed-forward survival net. One hidden layer; good starting point for deep survival modeling."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -20,6 +21,7 @@ class MyModel(nn.Module):
         self.fc3 = nn.Linear(32, 1)  # Output: predicted time
         
     def forward(self, x):
+        x = torch.nan_to_num(x)
         x = self.fc1(x)
         x = self.relu1(x)
         x = self.fc2(x)

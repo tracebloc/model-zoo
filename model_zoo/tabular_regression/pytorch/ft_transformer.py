@@ -38,5 +38,6 @@ class MyModel(nn.Module):
         self.head = nn.Linear(d_token, 1)
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         h = self.encoder(self.tokenizer(x))
         return self.head(self.norm(h[:, 0]))

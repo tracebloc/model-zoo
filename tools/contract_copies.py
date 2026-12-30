@@ -51,6 +51,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+# `python3 -I` leaves this folder off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from open_url import open_url  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "tests" / "contracts"
 OWNER = "tracebloc"
@@ -412,7 +416,7 @@ def _token() -> str | None:
         return None
 
 
-def _get(url: str, accept: str, token: str | None, opener=urllib.request.urlopen) -> bytes:
+def _get(url: str, accept: str, token: str | None, opener=open_url) -> bytes:
     headers = {"Accept": accept, "User-Agent": "model-zoo-contract-copies"}
     if token:
         headers["Authorization"] = f"Bearer {token}"

@@ -607,8 +607,9 @@ def train_step_findings(torch, losses: Any, step: int) -> List[str]:
 def payload_findings(torch, preds: Any, n_images: int) -> List[str]:
     """The eval payload against (internal ref)'s inference checklist.
 
-    Boxes in pixel xyxy; `scores`/`labels` ALIGNED with `boxes`; and an image the
-    detector finds nothing on present as a zero-row entry rather than dropped.
+    Boxes in pixel xyxy; `scores`/`labels` ALIGNED with `boxes`; boxes and scores
+    finite; and an image the detector finds nothing on present as a zero-row entry
+    rather than dropped.
 
     ON THE LAST POINT, precisely: this asserts the payload has one entry PER
     IMAGE. An empty entry is a PASS -- a detector finding nothing is a legitimate
@@ -649,6 +650,9 @@ def payload_findings(torch, preds: Any, n_images: int) -> List[str]:
                     f"prediction {i} has {n} boxes but {tensor.shape[0]} {name} -- "
                     f"{name} are not aligned with boxes"
                 )
+        for name, tensor in (("boxes", boxes), ("scores", scores)):
+            if torch.is_tensor(tensor) and not bool(torch.isfinite(tensor).all()):
+                findings.append(f"prediction {i} {name} hold a value that is not finite")
         if n and not bool(
             (boxes[:, 2] >= boxes[:, 0]).all() and (boxes[:, 3] >= boxes[:, 1]).all()
         ):
@@ -699,6 +703,9 @@ def measure_gradient_reachability(torch, model, optimizer, images, targets):
     it exists to catch. `zero_grad(set_to_none=True)` clears them to None (plain
     `zero_grad()` would leave zero TENSORS, which are `not None` and would make
     this check vacuous), and only then is one backward run and read.
+
+    The losses are returned too: they are the only ones measured after the last
+    update, so the caller checks them like any other step's.
     """
     optimizer.zero_grad(set_to_none=True)
     model.train()
@@ -711,7 +718,7 @@ def measure_gradient_reachability(torch, model, optimizer, images, targets):
     zero_grad = [
         n for n, p in trainable if p.grad is not None and not bool(p.grad.abs().sum())
     ]
-    return len(trainable), no_grad, zero_grad
+    return len(trainable), no_grad, zero_grad, losses
 
 
 def divergence_findings(
@@ -926,9 +933,10 @@ def run_experiment(
             record["wall_s"] = round(time.perf_counter() - started, 2)
             return record
 
-        n_trainable, no_grad, zero_grad = measure_gradient_reachability(
+        n_trainable, no_grad, zero_grad, losses = measure_gradient_reachability(
             torch, model, optimizer, images, targets
         )
+        findings.extend(train_step_findings(torch, losses, steps))
         record["n_trainable"] = n_trainable
         record["n_no_grad"] = len(no_grad)
         record["n_zero_grad"] = len(zero_grad)
