@@ -344,7 +344,7 @@ def test_the_model_carries_no_batchnorm_running_buffers():
     """MUTATION: swap the GroupNorms back to BatchNorm2d.
 
     Two reasons this matters and neither is style: BN running statistics average
-    poorly across non-IID federated clients (``CLAUDE.md``), and
+    poorly across non-IID federated clients, and
     ``FrozenBatchNorm2d`` — the escape hatch the torchvision family used to
     reach for — does not normalise anything on a from-scratch trunk, because
     its running statistics are the untouched 0/1 defaults, so it is not an

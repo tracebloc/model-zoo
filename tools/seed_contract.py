@@ -99,9 +99,8 @@ def cmd_check(zoo: Path, verdict: Path) -> int:
 
     REPORTED, NOT FATAL: a template that HAS a head and declares nothing. Having
     a head and shipping a hosted seed are different things, and most of the
-    pytorch tree is the former without being the latter. That becomes fatal when
-    the hosting decision lands ``manifest.json`` and "hosted" is checkable -- see the
-    comment at the call site.
+    pytorch tree is the former without being the latter, and this check cannot
+    tell which templates have a hosted seed -- see the comment at the call site.
     """
     results = json.loads(verdict.read_text(encoding="utf-8"))
     root = zoo_root(zoo)
@@ -149,11 +148,8 @@ def cmd_check(zoo: Path, verdict: Path) -> int:
             # scope here. Failing the full sweep on those would red the weekday
             # run and every tooling PR over templates this change never claimed.
             #
-            # The honest gate is "declared AND hosted", and the artifact that
-            # knows which templates are hosted is `manifest.json` — which arrives
-            # with the hosting decision. Until then this is reported, not fatal, and the
-            # same "armed no-op until a manifest lands" shape the `verify-dumps`
-            # job already uses in this workflow.
+            # Only a manifest says which templates are hosted, and this check is
+            # not given one, so the finding is reported and not fatal.
             undeclared.append(f"{key}: has a head {derived}, declares nothing")
         elif declared != derived:
             drifted.append(f"{key}: declares {declared}, derivation says {derived}")
@@ -171,9 +167,8 @@ def cmd_check(zoo: Path, verdict: Path) -> int:
         # look, and this list is the queue for whatever comes into scope next.
         print(
             f"\nNOT FAILING THE BUILD — {len(undeclared)} template(s) have a head "
-            "but declare nothing. They are out of the hosted-seed scope today; "
-            "this becomes fatal when the hosting decision lands manifest.json and "
-            "'hosted' is checkable:"
+            "but declare nothing. This check cannot tell whether their seed is "
+            "hosted:"
         )
         for line in undeclared:
             print(f"  {line}")

@@ -144,8 +144,8 @@ OTHER_FAMILY_VALUES = _other_family_values()
 def _declares_framework(path: pathlib.Path) -> str | None:
     """The module-level ``framework``, or ``None``.
 
-    This is what separates a TEMPLATE ENTRY POINT from a support module: the
-    metadata contract in CLAUDE.md requires it of every model file, and the
+    This is what separates a TEMPLATE ENTRY POINT from a support module: every
+    model file must declare it, and the
     ``yolo_*/loss.py`` helpers declare none. Read with a second, independent
     regex rather than inferred from ``model_type`` — a broken ``_read_model_type``
     must not be able to shrink the roster and the expected roster together.
