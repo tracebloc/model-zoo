@@ -1,4 +1,5 @@
 """Dense encoder for tabular regression. A small baseline for wide feature rows."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -23,6 +24,7 @@ class SimpleRNN(nn.Module):
         self.relu = nn.ReLU()
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         x = self.tanh(self.encoder(x))  # (B, F) -> (B, hidden)
         x = self.relu(self.fc1(x))
         x = self.fc2(x)

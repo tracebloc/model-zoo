@@ -1,3 +1,4 @@
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -25,4 +26,5 @@ class TabularMLP(nn.Module):
         )
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         return self.net(x)
