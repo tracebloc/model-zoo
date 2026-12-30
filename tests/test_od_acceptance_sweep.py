@@ -252,6 +252,17 @@ def test_payload_findings_refuses_boxes_that_are_not_xyxy() -> None:
     assert any("not xyxy" in f for f in findings), findings
 
 
+@pytest.mark.parametrize("bad", ["nan", "inf"])
+@pytest.mark.parametrize("key", ["boxes", "scores"])
+def test_payload_findings_refuses_a_value_that_is_not_finite(key, bad) -> None:
+    torch = pytest.importorskip("torch")
+    pred = _payload(torch, 2)
+    pred[key] = pred[key].clone()
+    pred[key][-1] = float(bad)
+    findings = sweep_mod.payload_findings(torch, [pred], 1)
+    assert any(f"{key} hold a value that is not finite" in f for f in findings), findings
+
+
 # ---------------------------------------------------------------------------
 # The gradient-reachability assertion — the sweep's functional check
 # ---------------------------------------------------------------------------
@@ -339,7 +350,7 @@ def test_gradient_reachability_finds_a_constructed_but_bypassed_module() -> None
     optimizer = sweep_mod.make_optimizer(torch, model)
     images, targets = _stub_inputs(torch)
 
-    n_trainable, no_grad, _ = sweep_mod.measure_gradient_reachability(
+    n_trainable, no_grad, _, _ = sweep_mod.measure_gradient_reachability(
         torch, model, optimizer, images, targets
     )
     assert n_trainable
@@ -355,7 +366,7 @@ def test_gradient_reachability_accepts_an_intact_model() -> None:
     optimizer = sweep_mod.make_optimizer(torch, model)
     images, targets = _stub_inputs(torch)
 
-    _, no_grad, _ = sweep_mod.measure_gradient_reachability(
+    _, no_grad, _, _ = sweep_mod.measure_gradient_reachability(
         torch, model, optimizer, images, targets
     )
     assert no_grad == []
@@ -384,7 +395,7 @@ def test_gradient_reachability_is_not_fooled_by_accumulated_gradients() -> None:
     assert model.norm.weight.grad is not None, "precondition: grads are populated"
 
     model._bypass = True
-    _, no_grad, _ = sweep_mod.measure_gradient_reachability(
+    _, no_grad, _, _ = sweep_mod.measure_gradient_reachability(
         torch, model, optimizer, images, targets
     )
     assert sorted(no_grad) == ["norm.bias", "norm.weight"], (
@@ -442,7 +453,7 @@ def test_zero_grad_parameters_are_data_and_not_a_failure() -> None:
 
     model = ZeroGrad()
     optimizer = sweep_mod.make_optimizer(torch, model)
-    _, no_grad, zero_grad = sweep_mod.measure_gradient_reachability(
+    _, no_grad, zero_grad, _ = sweep_mod.measure_gradient_reachability(
         torch, model, optimizer, [], None
     )
     assert no_grad == [], "a zero gradient is not an absent gradient"
@@ -1109,7 +1120,7 @@ def test_findings_survive_an_exception_raised_after_they_were_collected(
     monkeypatch.setattr(
         sweep_mod,
         "measure_gradient_reachability",
-        lambda *a, **k: (7, ["backbone.body.layer1.0.weight"], []),
+        lambda *a, **k: (7, ["backbone.body.layer1.0.weight"], [], {}),
     )
 
     record = sweep_mod.run_experiment(
@@ -1127,6 +1138,49 @@ def test_findings_survive_an_exception_raised_after_they_were_collected(
     )
     assert record["status"] == sweep_mod.STATUS_FAIL, record
 
+
+
+@pytest.mark.parametrize("breaks", [True, False], ids=["breaks", "healthy"])
+def test_a_model_broken_by_its_last_update_is_not_a_pass(monkeypatch, breaks) -> None:
+    """Every loss the loop sees is finite; only the last update can leave NaN weights,
+    and then the detector returns no boxes, which is a well-formed payload."""
+    torch = pytest.importorskip("torch")
+    steps = 3
+
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(1))
+            self.calls = 0
+
+        def forward(self, images, targets=None):
+            if not self.training:
+                keep = self.weight.expand(2) > 0.05
+                boxes = torch.tensor([[0.0, 0.0, 1.0, 1.0]]).repeat(2, 1)[keep]
+                n = len(boxes)
+                labels = torch.ones(n, dtype=torch.int64)
+                return [{"boxes": boxes, "scores": torch.ones(n), "labels": labels}
+                        for _ in images]
+            self.calls += 1
+            loss = (self.weight**2).sum()
+            if breaks and self.calls == steps:
+                # sqrt(0): the value is 0, the gradient is not finite.
+                loss = loss + (self.weight - self.weight.detach()).abs().sum().sqrt()
+            return {"loss": loss}
+
+    model = Model()
+    monkeypatch.setattr(sweep_mod, "build_template", lambda *a, **k: (None, model))
+    record = sweep_mod.run_experiment(
+        torch, pathlib.Path("fake_template.py"),
+        steps=steps, num_classes=2, seed=0, image_size=8,
+    )
+    assert record["steps_run"] == steps, record
+    if breaks:
+        assert record["n_preds"] == [0, 0], "the payload must look well-formed"
+        assert record["status"] == sweep_mod.STATUS_FAIL, record
+        assert "step 3: loss 'loss' is nan, not finite" in record["findings"], record
+    else:
+        assert record["status"] == sweep_mod.STATUS_PASS, record
 
 
 # ---------------------------------------------------------------------------
