@@ -31,7 +31,7 @@ For a fast, zero-tuning baseline, use [`sklearn/random_forest.py`](sklearn/rando
 |---|---|
 | [`fcn.py`](pytorch/fcn.py) | MLP baseline |
 | [`cnn.py`](pytorch/cnn.py) | 1D CNN; ordered features |
-| [`rnn.py`](pytorch/rnn.py) | Short-sequence RNN |
+| [`rnn.py`](pytorch/rnn.py) | Small dense encoder; no recurrence, despite the filename |
 
 ## Dataset expectations
 

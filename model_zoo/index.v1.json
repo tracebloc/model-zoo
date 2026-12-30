@@ -1330,7 +1330,7 @@
       "label": "LSTM",
       "batch": 4096,
       "forecast_window": null,
-      "params": 100741,
+      "params": 31621,
       "averageable": true
     },
     {
@@ -1342,7 +1342,7 @@
       "label": "RNN",
       "batch": 4096,
       "forecast_window": null,
-      "params": 31621,
+      "params": 15109,
       "averageable": true
     },
     {
@@ -1570,7 +1570,7 @@
       "label": "RNN",
       "batch": 512,
       "forecast_window": null,
-      "params": 27137,
+      "params": 10625,
       "averageable": true
     },
     {
