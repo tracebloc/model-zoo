@@ -18,6 +18,7 @@ token is never printed. Standard library only.
 from __future__ import annotations
 
 import argparse
+import http.client
 import io
 import json
 import os
@@ -42,7 +43,8 @@ ENDPOINT = "ready-made-models/publish/"
 #: The backend's busy answers: 429 when it is at capacity, 503 when its model
 #: checks are. Neither published anything, so the template is sent again.
 BUSY = (429, 503)
-#: A busy backend is asked again at most this many times.
+#: A busy backend, or one that dropped the connection, is asked again at most
+#: this many times.
 RETRIES = 3
 #: The shortest wait before the first retry, doubled for each one after it.
 #: ``Retry-After`` can ask for a longer wait, up to ``MAX_WAIT_S``.
@@ -206,7 +208,13 @@ def publish(
         )
         try:
             status, headers, body = transport(request)
-        except (urllib.error.URLError, OSError) as error:
+        except (http.client.HTTPException, OSError) as error:
+            # Sent again: a template that did arrive is answered "unchanged".
+            # Not after a timeout, whose repeats could use up the whole run.
+            timed_out = isinstance(getattr(error, "reason", error), TimeoutError)
+            if attempt < RETRIES and not timed_out:
+                sleep(retry_wait({}, attempt))
+                continue
             return False, f"error      {item.id}: {error}"
         if status in BUSY and attempt < RETRIES:
             sleep(retry_wait(headers, attempt))

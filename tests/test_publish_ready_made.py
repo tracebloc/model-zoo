@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import email.parser
 import email.policy
+import http.client
 import importlib.util
 import json
 import pathlib
 import sys
+import urllib.error
 import zipfile
 
 import pytest
@@ -96,7 +98,10 @@ class Backend:
 
     def __call__(self, request):
         self.requests.append(request)
-        return self.answers.pop(0)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
 
 def ok(outcome="created", **extra):
@@ -159,6 +164,44 @@ def test_a_backend_that_stays_busy_is_an_error_after_the_last_retry(zoo, status)
 )
 def test_the_wait_is_bounded_and_an_unreadable_retry_after_counts_as_absent(asked, wait):
     assert tool.retry_wait({} if asked is None else {"Retry-After": asked}, 0) == wait
+
+
+DROPPED = [
+    ConnectionResetError("reset"),
+    urllib.error.URLError(ConnectionRefusedError("refused")),
+    http.client.RemoteDisconnected("closed"),
+    http.client.IncompleteRead(b"{"),
+]
+
+
+@pytest.mark.parametrize("dropped", DROPPED, ids=lambda e: type(e).__name__)
+def test_a_dropped_connection_is_tried_again(zoo, dropped):
+    slept = []
+    item = tool.template(zoo, tool.index_rows(zoo)[0])
+    backend = Backend(dropped, ok("unchanged"))
+    assert tool.publish(URL, "t", item, backend, slept.append)[0]
+    assert slept == [5.0]
+    assert backend.requests[0].data == backend.requests[1].data
+
+
+@pytest.mark.parametrize("dropped", DROPPED, ids=lambda e: type(e).__name__)
+def test_a_connection_that_keeps_dropping_is_an_error_after_the_last_retry(zoo, dropped):
+    slept = []
+    item = tool.template(zoo, tool.index_rows(zoo)[0])
+    backend = Backend(*[dropped] * (tool.RETRIES + 1))
+    published, line = tool.publish(URL, "t", item, backend, slept.append)
+    assert not published and line.startswith(f"error      {item.id}: ")
+    assert backend.answers == []
+    assert slept == [5.0, 10.0, 20.0]
+
+
+@pytest.mark.parametrize("timeout", [TimeoutError("late"), urllib.error.URLError(TimeoutError("late"))])
+def test_a_timeout_is_not_tried_again(zoo, timeout):
+    slept = []
+    item = tool.template(zoo, tool.index_rows(zoo)[0])
+    published, line = tool.publish(URL, "t", item, Backend(timeout, ok()), slept.append)
+    assert (published, slept) == (False, [])
+    assert "late" in line
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 500])
