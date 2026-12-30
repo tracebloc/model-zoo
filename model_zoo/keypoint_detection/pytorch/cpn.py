@@ -92,9 +92,9 @@ class CascadedPyramidNetwork(nn.Module):
         # Create a dictionary of feature maps for the FPN
         features = {"c1": c1, "c2": c2, "c3": c3, "c4": c4}
 
-        # Aggregate features using the FPN, and read its FINEST level. Only the
-        # level the head reads trains; the coarsest one also throws away the
-        # resolution keypoints need.
+        # Aggregate features using the FPN, and read its FINEST level: every
+        # lateral conv is on its path and trains, and it keeps the resolution
+        # keypoints need.
         fpn_output = self.fpn(features)
         fpn_out = fpn_output["c1"]
 

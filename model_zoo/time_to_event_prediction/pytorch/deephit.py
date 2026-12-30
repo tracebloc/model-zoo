@@ -38,5 +38,6 @@ class MyModel(nn.Module):
         self.register_buffer("bins", torch.arange(num_durations, dtype=torch.float32), persistent=False)
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         pmf = self.net(x).softmax(dim=-1)  # (B, num_durations)
         return -(pmf @ self.bins).unsqueeze(-1)  # (B, 1) risk: earlier expected bin, higher risk

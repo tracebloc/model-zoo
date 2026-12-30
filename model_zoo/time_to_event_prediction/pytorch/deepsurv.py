@@ -1,4 +1,5 @@
 """DeepSurv: neural Cox proportional hazards model. Pick when you need non-linear hazard modeling."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -24,5 +25,6 @@ class MyModel(nn.Module):
         )
         
     def forward(self, x):
+        x = torch.nan_to_num(x)
         # Return shape (batch_size, 1) - don't squeeze to avoid scalar when batch_size=1
         return self.network(x)

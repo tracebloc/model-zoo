@@ -35,6 +35,7 @@ class MyModel(nn.Module):
         )
 
     def forward(self, x):
+        x = torch.nan_to_num(x)
         # x: (B, T, F) longitudinal covariates; if a 2D tensor is passed, treat as T=1.
         if x.dim() == 2:
             x = x.unsqueeze(1)

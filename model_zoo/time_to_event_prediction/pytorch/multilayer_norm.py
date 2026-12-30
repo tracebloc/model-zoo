@@ -1,4 +1,5 @@
 """Multilayer normalized survival net. Deep model with normalization; good default for moderately sized datasets."""
+import torch
 import torch.nn as nn
 
 framework = "pytorch"
@@ -26,6 +27,7 @@ class MyModel(nn.Module):
         self.fc3 = nn.Linear(64, 1)  # Output: predicted time/hazard
         
     def forward(self, x):
+        x = torch.nan_to_num(x)
         x = self.fc1(x)
         x = self.ln1(x)
         x = self.relu1(x)
