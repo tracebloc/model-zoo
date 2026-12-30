@@ -34,6 +34,10 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 from urllib.parse import urlsplit
 
+# `python3 -I` leaves this folder off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from open_url import open_url  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = "model_zoo/index.v1.json"
 #: Templates kept out of the zoo, at the path they had under ``model_zoo/``.
@@ -169,9 +173,9 @@ Send = Callable[[urllib.request.Request], tuple[int, dict, dict]]
 
 def send(request: urllib.request.Request) -> tuple[int, dict, dict]:
     """``(status, headers, json body)`` for ``request``; an answer that is not
-    JSON is ``{}``."""
+    JSON is ``{}``. A redirect is an answer like any other, and is not followed."""
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        with open_url(request, timeout=TIMEOUT_S) as response:
             status, headers, raw = response.status, dict(response.headers), response.read()
     except urllib.error.HTTPError as error:
         status, headers, raw = error.code, dict(error.headers or {}), error.read()

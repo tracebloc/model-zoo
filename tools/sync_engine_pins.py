@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_engine_pin_drift as drift  # noqa: E402
+from open_url import open_url  # noqa: E402
 from verify_dumps_against_engine_pin import _PROVENANCE_KEYS as _REQUIRED_PINS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,7 +75,7 @@ def _get(url: str, token: str, raw: bool) -> bytes:
         "X-GitHub-Api-Version": "2022-11-28",
     })
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with open_url(req, timeout=60) as resp:
             return resp.read()
     except OSError as exc:
         # The URL names the engine path only; the token is in a header and never printed.

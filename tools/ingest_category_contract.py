@@ -64,12 +64,17 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+# `python3 -I` leaves this folder off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from open_url import open_url  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_ROOT = ROOT / "model_zoo"
 VENDORED = ROOT / "tests" / "contracts" / "tracebloc_ingestor" / "ingest_categories.v1.json"
 
 #: The producer's repository, owner-qualified at run time. Named once.
 PRODUCER_REPO = "data-ingestors"
+API = "https://api.github.com"
 
 #: The branch the daily drift run holds the vendored copy to.
 PRODUCER_REF = "develop"
@@ -222,10 +227,10 @@ def select_from_tree(root: Path) -> tuple[str, bytes]:
 
 
 def contents_url(owner: str, path: str, ref: str) -> str:
-    return f"https://api.github.com/repos/{owner}/{PRODUCER_REPO}/contents/{path}?ref={ref}"
+    return f"{API}/repos/{owner}/{PRODUCER_REPO}/contents/{path}?ref={ref}"
 
 
-def fetch_http(owner: str, ref: str, token: str | None, opener=urllib.request.urlopen):
+def fetch_http(owner: str, ref: str, token: str | None, opener=open_url):
     """``(path, bytes)`` of the newest candidate the producer serves at ``ref``.
 
     A 404/410 selects the next candidate. Any other HTTP status, or a transport
@@ -306,8 +311,8 @@ def _gh_token() -> str | None:
         return None
 
 
-def _resolve_sha(owner: str, ref: str, token: str | None, opener=urllib.request.urlopen) -> str:
-    url = f"https://api.github.com/repos/{owner}/{PRODUCER_REPO}/commits/{ref}"
+def _resolve_sha(owner: str, ref: str, token: str | None, opener=open_url) -> str:
+    url = f"{API}/repos/{owner}/{PRODUCER_REPO}/commits/{ref}"
     headers = {"Accept": "application/vnd.github.sha", "User-Agent": "model-zoo-category-gate"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
