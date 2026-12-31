@@ -12,6 +12,7 @@ import contextlib
 import importlib.util
 import io
 import pathlib
+import pickle
 
 import pytest
 
@@ -95,3 +96,10 @@ def test_a_lifelines_template_fits_any_covariate_width(entry, width):
     expected = model.predict_expectation(frame[sorted(covariates)])
     risk = np.asarray(expected, dtype=float).ravel()
     assert risk.shape[0] == ROWS and np.isfinite(risk).all()
+
+    # A row scores the same alone, and after the round trip the model is stored by.
+    rows = frame[sorted(covariates)]
+    alone = np.asarray(model.predict_expectation(rows.iloc[[7]]), dtype=float).ravel()
+    np.testing.assert_allclose(alone, risk[7:8], rtol=1e-6)
+    again = pickle.loads(pickle.dumps(model)).predict_expectation(rows)
+    np.testing.assert_array_equal(np.asarray(again, dtype=float).ravel(), risk)
