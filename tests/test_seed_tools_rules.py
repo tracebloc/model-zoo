@@ -1,6 +1,6 @@
 """The rules of the seed tools, each on a small zoo built here.
 
-``tools/seed_contract.py`` (``check``, ``strip``), ``tools/derive_seed_excluded.py``,
+``tools/seed_contract.py`` (``apply``, ``check``, ``strip``), ``tools/derive_seed_excluded.py``,
 ``tools/verify_backbone_seeds.py`` and ``tools/sync_zoo_weights.py`` are run as a
 person runs them, and judged on their exit status and what they name.
 """
@@ -42,6 +42,26 @@ def run(tool: str, *args, env=None) -> subprocess.CompletedProcess:
         check=False,
         env={**os.environ, **(env or {})},
     )
+
+
+UNDECLARED = HEADED.replace('SEED_EXCLUDED_PREFIXES = ("fc.",)\n', "")
+
+# The same head one level down, beside a layer that is not the head.
+NESTED = '''\
+from torch import nn
+
+framework = "pytorch"
+main_class = "MyModel"
+output_classes = 3
+
+
+class MyModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.ModuleDict(
+            {"body": nn.Linear(4, 4), "fc": nn.Linear(4, output_classes)}
+        )
+'''
 
 
 def make_zoo(root: pathlib.Path, source: str = HEADED) -> pathlib.Path:
@@ -95,6 +115,56 @@ def test_check_reports_a_skipped_template_and_does_not_fail_on_it(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "0 template(s) checked" in out.stdout
     assert "skipped: image_classification/net" in out.stdout
+
+
+# --- seed_contract.py apply -------------------------------------------------
+
+
+def apply(zoo, verdict: dict, *flags) -> subprocess.CompletedProcess:
+    path = zoo / "verdict.json"
+    path.write_text(json.dumps(verdict))
+    return run("seed_contract.py", "--zoo", zoo, *flags, "apply", "--verdict", path)
+
+
+def template(zoo: pathlib.Path) -> pathlib.Path:
+    return zoo / "model_zoo" / "image_classification" / "pytorch" / "net.py"
+
+
+def test_apply_writes_the_derived_head_into_the_template(tmp_path):
+    zoo = make_zoo(tmp_path, UNDECLARED)
+    verdict = derived(status="OK", prefixes=["fc."])
+    out = apply(zoo, verdict)
+    assert out.returncode == 0, out.stderr
+    assert "1 written, 0 skipped" in out.stdout
+    source = template(zoo).read_text()
+    # After the imports, and nothing else in the file changed.
+    before, after = source.split('SEED_EXCLUDED_PREFIXES = ("fc.",)\n')
+    imports, rest = UNDECLARED.split("\n", 1)
+    assert before.startswith(imports + "\n") and after == rest
+    assert check(zoo, verdict).returncode == 0
+
+    again = apply(zoo, verdict)
+    assert (again.returncode, "0 written, 1 skipped" in again.stdout) == (0, True)
+    assert template(zoo).read_text() == source
+
+
+def test_apply_dry_run_writes_nothing(tmp_path):
+    zoo = make_zoo(tmp_path, UNDECLARED)
+    out = apply(zoo, derived(status="OK", prefixes=["fc."]), "--dry-run")
+    assert out.returncode == 0, out.stderr
+    assert "would write image_classification/net" in out.stdout
+    assert template(zoo).read_text() == UNDECLARED
+
+
+@pytest.mark.parametrize(
+    "record", [{"status": "OK", "prefixes": ["head."]}, {"status": "INCONCLUSIVE"}]
+)
+def test_apply_leaves_a_template_it_cannot_settle_and_names_it(tmp_path, record):
+    zoo = make_zoo(tmp_path)
+    out = apply(zoo, derived(**record))
+    assert out.returncode == 1, out.stdout
+    assert "1 NOT patched" in out.stderr and "image_classification/net" in out.stderr
+    assert template(zoo).read_text() == HEADED
 
 
 # --- the tools that read weights --------------------------------------------
@@ -185,6 +255,12 @@ def test_derive_finds_the_layer_sized_by_the_class_count(tmp_path):
     pytest.importorskip("torch")
     record = derive(make_zoo(tmp_path))
     assert (record["status"], record["prefixes"]) == ("OK", ["fc."])
+
+
+def test_derive_names_a_nested_head_and_not_the_layers_beside_it(tmp_path):
+    pytest.importorskip("torch")
+    record = derive(make_zoo(tmp_path, NESTED))
+    assert (record["status"], record["prefixes"]) == ("OK", ["net.fc."])
 
 
 def test_derive_is_inconclusive_when_the_class_count_changes_the_keys(tmp_path):
