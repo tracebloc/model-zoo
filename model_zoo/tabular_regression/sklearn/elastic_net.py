@@ -11,4 +11,6 @@ num_feature_points = 17
 
 
 def MyModel():
-    return ElasticNet(alpha=1.0, l1_ratio=0.5, random_state=42)
+    # Features and target arrive z-scored, so a feature's pull on the fit is at most 1:
+    # sklearn's default alpha=1.0 drops every feature correlated below 0.5.
+    return ElasticNet(alpha=0.05, l1_ratio=0.5, random_state=42)

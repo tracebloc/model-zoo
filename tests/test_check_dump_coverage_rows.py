@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # Named by its repo-relative path: the mutation-coverage gate reads the literal path.
 TOOL = "tools/check_dump_coverage.py"
 
-SEGFORMER = "semantic_segmentation/segformer"
+UPERNET = "semantic_segmentation/upernet"
 VIT = "image_classification/vit"
 FINDINGS = ("WARNING", "BAD STATUS", "UNCLASSIFIED", "AMBIGUOUS", "NO DUMP", "ORPHAN DUMP",
             "RETIRED ", "FAIL ", "--", "no migrated")
@@ -94,7 +94,7 @@ def zoo(tool, tmp_path, capsys):
 @pytest.mark.parametrize(
     ("dump", "key"),
     [
-        ("segformer", SEGFORMER),
+        ("upernet", UPERNET),
         # A shared stem: the other category's dump must not stand in for this one.
         ("sentence_pair_bert_base_uncased", "sentence_pair_classification/bert_base_uncased"),
         ("bert_base_uncased", "text_classification/bert_base_uncased"),
@@ -112,57 +112,57 @@ def test_row_a_staged_folder_that_is_gone_is_named(zoo):
     for name in zoo.entries():
         (staged / name).mkdir(parents=True)
     assert zoo.run("--dumps-dir", staged) == (0, [])
-    (staged / "segformer").rmdir()
-    assert not (staged / "segformer").exists()
+    (staged / "upernet").rmdir()
+    assert not (staged / "upernet").exists()
     assert zoo.run("--dumps-dir", staged) == (
-        1, [f"NO DUMP       {SEGFORMER}: looked for ['segformer']"]
+        1, [f"NO DUMP       {UPERNET}: looked for ['upernet']"]
     )
 
 
 def test_row_a_deleted_template_leaves_its_dump_an_orphan(zoo):
-    zoo.template(SEGFORMER).unlink()
-    assert not zoo.template(SEGFORMER).exists()
-    orphan = "ORPHAN DUMP   segformer: no seed-expecting template claims it"
+    zoo.template(UPERNET).unlink()
+    assert not zoo.template(UPERNET).exists()
+    orphan = "ORPHAN DUMP   upernet: no seed-expecting template claims it"
     assert zoo.check() == (1, [orphan])
 
 
 def test_row_a_retirement_with_a_misspelt_status_is_named(zoo):
-    zoo.template(SEGFORMER).unlink()
+    zoo.template(UPERNET).unlink()
     entries = zoo.entries()
-    entries["segformer"]["status"] = "retired"
+    entries["upernet"]["status"] = "retired"
     zoo.write(entries)
-    kept = "RETIRED DUMP  segformer: no template claims it, and the manifest says so on purpose"
+    kept = "RETIRED DUMP  upernet: no template claims it, and the manifest says so on purpose"
     status, findings = zoo.check()
     assert status == 0 and [f.split(" —")[0] for f in findings] == [kept]
-    entries["segformer"]["status"] = "retried"
+    entries["upernet"]["status"] = "retried"
     zoo.write(entries)
     status, findings = zoo.check()
     assert status == 1
     assert [f.split(". ")[0] for f in findings] == [
-        "BAD STATUS    segformer: 'retried': not one of ['retired']",
-        "ORPHAN DUMP   segformer: no seed-expecting template claims it",
+        "BAD STATUS    upernet: 'retried': not one of ['retired']",
+        "ORPHAN DUMP   upernet: no seed-expecting template claims it",
     ]
 
 
 def test_row_an_unknown_status_alone_is_red(zoo):
     entries = zoo.entries()
-    entries["segformer"]["status"] = "live"
+    entries["upernet"]["status"] = "live"
     zoo.write(entries)
     status, findings = zoo.check()
     assert status == 1
     assert [f.split(". ")[0] for f in findings] == [
-        "BAD STATUS    segformer: 'live': not one of ['retired']"
+        "BAD STATUS    upernet: 'live': not one of ['retired']"
     ]
 
 
 def test_row_a_retired_dump_a_template_still_claims_is_named(zoo):
     entries = zoo.entries()
-    entries["segformer"]["status"] = "retired"
+    entries["upernet"]["status"] = "retired"
     zoo.write(entries)
     assert zoo.check() == (
         1,
         [
-            "RETIRED IN USE segformer: the manifest retires this dump, but a seed-expecting "
+            "RETIRED IN USE upernet: the manifest retires this dump, but a seed-expecting "
             "template claims it. Either the retirement is stale or the template should not "
             "have come back"
         ],
@@ -170,15 +170,15 @@ def test_row_a_retired_dump_a_template_still_claims_is_named(zoo):
 
 
 def test_row_a_docstring_that_no_longer_names_the_dump_is_unclassified(zoo):
-    zoo.rewrite(SEGFORMER, "segformer_weights.pkl", "the weights file")
+    zoo.rewrite(UPERNET, "upernet_weights.pkl", "the weights file")
     entries = zoo.entries()
-    del entries["segformer"]
+    del entries["upernet"]
     zoo.write(entries)
     assert zoo.check() == (
         1,
         [
-            f"UNCLASSIFIED  {SEGFORMER}: migrated, but says nothing about whether it needs a "
-            "hosted seed. Either name its segformer_weights.pkl in the docstring, or state "
+            f"UNCLASSIFIED  {UPERNET}: migrated, but says nothing about whether it needs a "
+            "hosted seed. Either name its upernet_weights.pkl in the docstring, or state "
             "that it random-initialises by design and uploads with weights=False"
         ],
     )
@@ -196,17 +196,17 @@ def test_row_a_template_that_says_both_is_unclassified(zoo):
 
 
 def test_row_two_templates_that_would_claim_one_dump_are_ambiguous(zoo):
-    twin = "image_classification/segformer"
-    shutil.copy(zoo.template(SEGFORMER), zoo.template(twin))
+    twin = "image_classification/upernet"
+    shutil.copy(zoo.template(UPERNET), zoo.template(twin))
     assert zoo.template(twin).is_file()
     status, findings = zoo.check()
     assert status == 1
-    detail = "segformer.py expects a seed in 2 categories and nothing in seed_index says which"
+    detail = "upernet.py expects a seed in 2 categories and nothing in seed_index says which"
     assert [f.split(" dump is whose")[0] for f in findings] == [
         f"AMBIGUOUS     {twin}: {detail}",
-        f"AMBIGUOUS     {SEGFORMER}: {detail}",
+        f"AMBIGUOUS     {UPERNET}: {detail}",
         # Neither may claim it, so nobody does.
-        "ORPHAN DUMP   segformer: no seed-expecting template claims it",
+        "ORPHAN DUMP   upernet: no seed-expecting template claims it",
     ]
     # The status of an ambiguous stem does not depend on there being an inventory.
     assert zoo.run()[0] == 1
@@ -228,7 +228,7 @@ def test_row_a_manifest_that_names_no_dump_fails_closed(seedless):
 
 
 def test_row_a_manifest_of_retired_dumps_only_fails_closed(seedless):
-    seedless.write({"segformer": {"status": "retired"}})
+    seedless.write({"upernet": {"status": "retired"}})
     status, findings = seedless.check()
     assert status == 1
     assert findings[1:] == ["FAIL (fail-closed): the manifest names no live dumps (1 retired)."]

@@ -79,6 +79,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # ── Every PyTorch template learns, not only takes a step ──
+  #
+  # tests/test_template_learns.py: each template overfits one tiny batch. Its small table
+  # and time-series templates also run in test-pytorch; here MODEL_ZOO_LEARN deals every
+  # template out over the shards. It records no coverage: test-pytorch builds the same code.
+  template-learns:
+    name: template-learns (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/requirements/pytorch.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
+      # -rPs prints the steps each template took and every template skipped for its size.
+      - run: pytest tests/test_template_learns.py -v -rPs --durations=15
+        env:
+          MODEL_ZOO_LEARN: ${{ matrix.shard }}/${{ strategy.job-total }}
+
   test-sklearn:
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -142,7 +168,7 @@ jobs:
   # is a collection error, not a skip. tests/test_forecasting_trainable.py runs the
   # SDK's forecasting Trainable check on every forecasting template the same way.
   # tests/test_template_predictions_stable.py runs its slow templates here too: it
-  # needs no SDK, but no other job sets MODEL_ZOO_SDK_UPLOAD, which selects them.
+  # needs no SDK, but MODEL_ZOO_SDK_UPLOAD selects them, and this job runs the file with it.
   # tests/test_yolo_folder_losses.py holds the YOLO folder losses to targets the SDK builds.
   sdk-upload:
     timeout-minutes: 45
@@ -520,7 +546,7 @@ jobs:
   # skipped check reads as passing. The judge is org-config's template, unchanged
   # (the audit compares its steps); a need that gains an `if:` skips on purpose.
   ci-gate:
-    needs: [ruff, test-pytorch, test-sklearn, test-survival, sdk-upload, sdk-train, coverage, ingest-schema-guard, category-contract, push-verdict]
+    needs: [ruff, test-pytorch, template-learns, test-sklearn, test-survival, sdk-upload, sdk-train, coverage, ingest-schema-guard, category-contract, push-verdict]
     if: always()
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5

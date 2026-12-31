@@ -15,7 +15,6 @@ Pixel-level class labeling. Each output pixel gets a class assignment, so the re
 | [`fcn.py`](pytorch/fcn.py) | Canonical Fully Convolutional baseline |
 | [`hrnet.py`](pytorch/hrnet.py) | Maintains high-res features; strong on fine-detail tasks |
 | [`segnet.py`](pytorch/segnet.py) | Lightweight encoder-decoder; resource-constrained |
-| [`segformer.py`](pytorch/segformer.py) | SegFormer-B0, a small pretrained transformer |
 
 ## Dataset expectations
 

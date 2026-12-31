@@ -43,7 +43,6 @@ For a larger model, use [`pytorch/resnet_sppe.py`](pytorch/resnet_sppe.py) (Sing
 | [`resnet_50.py`](pytorch/resnet_50.py) | SimpleBaseline on ResNet-50 |
 | [`hrnet.py`](pytorch/hrnet.py) | HRNet small: plain convolutions, direct regression, ~1.6M parameters |
 | [`hrnet_heatmap.py`](pytorch/hrnet_heatmap.py) | HRNet Heatmap small: plain convolutions, heatmap output, ~1.6M parameters |
-| [`sapiens.py`](pytorch/sapiens.py) | ViT-MAE Base (pose): general ImageNet pretraining, not Meta's Sapiens |
 
 ## Dataset expectations
 

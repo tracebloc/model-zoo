@@ -182,7 +182,6 @@ AVERAGEABLE_ESTIMATORS = {
 # only holds words plain capitalisation gets wrong (acronyms and brand casing).
 LABEL_WORDS = {
     "aft": "AFT",
-    "aimv2": "AIMv2",
     "alphapose": "AlphaPose",
     "atss": "ATSS",
     "bert": "BERT",
@@ -222,7 +221,6 @@ LABEL_WORDS = {
     "lm": "LM",
     "lstm": "LSTM",
     "mambaout": "MambaOut",
-    "mask2former": "Mask2Former",
     "maxvit": "MaxViT",
     "minilm": "MiniLM",
     "mlm": "MLM",
@@ -244,7 +242,6 @@ LABEL_WORDS = {
     "rtmdet": "RTMDet",
     "rtmpose": "RTMPose",
     "sam2": "SAM2",
-    "segformer": "SegFormer",
     "segnet": "SegNet",
     "seq2seq": "Seq2Seq",
     "shg": "SHG",
@@ -289,16 +286,11 @@ LABEL_NAMES = {
     "keypoint_detection/pytorch/hrnet": "HRNet small",
     "lenet": "LeNet style CNN",
     "qwen2_5_0_5b": "Qwen2.5 0.5B",
-    "sapiens": "ViT-MAE Base (pose)",
 }
 
 #: Templates with no row, by id, and why. The file stays, because its weight file
 #: is checked against it and a clone can still upload it.
-UNLISTED = {
-    "semantic_segmentation/pytorch/segmenter": (
-        "it is SegFormer-B0, which segformer.py lists under its own name"
-    ),
-}
+UNLISTED: dict[str, str] = {}
 
 
 #: How a label names a template's library when its name alone is not unique in
