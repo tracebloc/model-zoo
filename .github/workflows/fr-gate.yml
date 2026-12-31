@@ -1,8 +1,8 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-gate.yml`
-# (blob 2f0a0808ba62f417cfbbf56e30857aa19f72383d) folded with the private source repo's own caller of it,
-# `.github/workflows/fr-gate-caller.yml` (blob 798ba860c7bf40822ecda5ef2b803635efa1f4f7), for a PUBLIC repo: GitHub lets a
+# (blob 8b497f01c904bd9453777364bab0930cae05e083) folded with the private source repo's own caller of it,
+# `.github/workflows/fr-gate-caller.yml` (blob 76abb1c8736f38dea79bb261e77b379f2a616ccf), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is
@@ -50,11 +50,11 @@
 name: FR gate
 
 # Reusable workflow. Called from each active repo on pull_request events
-# targeting staging, main, or master. Blocks the merge unless every item
+# targeting staging or main. Blocks the merge unless every item
 # included in the promotion is at or beyond the correct "Ready for X" column:
 #
 #   target = staging  → all items must be at "On dev" or later (automatic — D6)
-#   target = main/master → all items must be at "Ready for prod" or later
+#   target = main     → all items must be at "Ready for prod" or later
 #
 # "or later": an item already further down the pipeline satisfies an earlier
 # gate instead of being falsely blocked (`scripts/fr-gate-walk.sh` holds the
@@ -71,7 +71,7 @@ name: FR gate
 
 on:
   pull_request:
-    branches: [staging, main, master]
+    branches: [staging, main]
     types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
 
 permissions:
@@ -85,7 +85,7 @@ jobs:
     # This list and the `case` below are ONE rule in two spellings: the `case`
     # maps each base listed here to the Status it requires, and fails closed on
     # any other. fr-gate-selftest parses both and fails when they differ.
-    if: contains(fromJSON('["staging", "main", "master"]'), github.base_ref)
+    if: contains(fromJSON('["staging", "main"]'), github.base_ref)
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     # ubuntu-slim hard-caps a job at 15 minutes; a board read that takes longer
     # than this is a stuck read, and the cap would kill it without a message.
@@ -98,7 +98,7 @@ jobs:
         run: |
           case "$BASE" in
             staging)     echo "required=On dev" >> "$GITHUB_OUTPUT" ;;
-            main|master) echo "required=Ready for prod"    >> "$GITHUB_OUTPUT" ;;
+            main)        echo "required=Ready for prod"    >> "$GITHUB_OUTPUT" ;;
             *)           echo "::error::base '$BASE' passed the job's if: but has no required Status here; the two lists disagree, so the gate refuses rather than guessing."; exit 1 ;;
           esac
 
@@ -151,7 +151,7 @@ jobs:
           # Manual promotion PRs bypass the release train's Bugbot soft-gate,
           # its tagging, and its run records — and indirect-merge the train's
           # own PRs ((internal ref) / (internal ref), 2026-07-29). Promotions
-          # into staging/main/master are the train's job. Sanctioned lanes:
+          # into staging/main are the train's job. Sanctioned lanes:
           #   release-train/*       the train's own mirror PRs
           #   hotfix-backmerge/*    hotfix.yml's automated back-merges
           #   'hotfix' label        single-repo emergency fix (D14a, audited)
