@@ -22,6 +22,7 @@ ENVIRONMENT = "${{ inputs.environment || (github.ref_name == 'main' && 'prod') |
 CONDITION = "github.event_name == 'workflow_dispatch' || vars.PUBLISH_READY_MADE == 'true'"
 TOP_LEVEL = ["name:", "on:", "permissions:", "concurrency:", "jobs:"]
 JOBS = ["publish:"]
+JOB_KEYS = ["name:", "if:", "runs-on:", "environment:", "timeout-minutes:", "steps:"]
 #: ``main`` publishes to prod and any other ref to stg, so another branch, or a
 #: tag, would publish to stg.
 BLOCKS = {
@@ -81,8 +82,11 @@ def _findings(text: str) -> list[str]:
     if jobs != JOBS:
         return found + [f"jobs are {jobs}"]
     block = wf.strip_comments(wf.job_block(text, "publish")) + "\n"
+    keys = [ln.split()[0] for ln in block.splitlines() if re.match(r" {4}\S", ln)]
+    if keys != JOB_KEYS:
+        found.append(f"publish: keys are {keys}")
     for key, want in (("if", CONDITION), ("environment", ENVIRONMENT)):
-        if _values(block, 4, key) != [want]:
+        if f"{key}:" in keys and _values(block, 4, key) != [want]:
             found.append(f"publish: {key} is {_values(block, 4, key)}")
     checkouts = [s for s in wf.steps(block) if "actions/checkout@" in s]
     assert checkouts, "no checkout found, so persist-credentials was not checked"
@@ -114,7 +118,8 @@ PATHS = '      - "model_zoo/**"\n'
         ("\njobs:\n", '\n"on": push\njobs:\n',
          "top-level keys are ['name:', 'on:', 'permissions:', 'concurrency:', '\"on\":', 'jobs:']"),
         (f"    if: {CONDITION}\n", "    if: true\n", "publish: if is ['true']"),
-        (f"    environment: {ENVIRONMENT}\n", "", "publish: environment is []"),
+        (f"    environment: {ENVIRONMENT}\n", "",
+         f"publish: keys are {[k for k in JOB_KEYS if k != 'environment:']}"),
         ("persist-credentials: false", "persist-credentials: true",
          "publish: persist-credentials is ['true']"),
     ],
@@ -129,6 +134,14 @@ def test_a_push_without_its_paths_filter_is_reported():
     code = "\n".join(_code(_text())) + "\n"
     assert _findings(code) == []
     assert _findings(wf.mutate(code, "    paths:\n" + PATHS, "")) == [ON]
+
+
+@pytest.mark.parametrize(
+    "line", ["permissions: write-all", "permissions:\n      contents: write", "continue-on-error: true", '"env": {}']
+)
+def test_a_key_added_to_the_job_is_reported(line):
+    mutant = wf.mutate(_text(), "    steps:\n", f"    {line}\n    steps:\n")
+    assert _findings(mutant) == [f"publish: keys are {[*JOB_KEYS[:-1], line.split()[0], 'steps:']}"]
 
 
 @pytest.mark.parametrize("key", ["extra:", "extra: # note", '"extra":', "'extra' :", "? extra"])
