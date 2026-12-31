@@ -24,7 +24,8 @@ SEED_EXCLUDED_PREFIXES = ("hiera.classifier.",)
 
 framework = "pytorch"
 main_method = "MyModel"
-license = "Apache-2.0"
+# The weights' licence. The authors release the code under Apache-2.0.
+license = "CC-BY-NC-4.0"
 image_size = 224
 batch_size = 32
 output_classes = 2
