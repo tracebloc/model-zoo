@@ -18,7 +18,7 @@ best box with the object, and the YOLO folder templates to the box and class the
 in the object's cell.
 
 One learning rate does not fit every architecture, so a template gets a fresh start at
-each of ``RATES`` and learns if it learns at one. The seeds are fixed, dropout is off and
+each of its ``RATES`` and learns if it learns at one. The seeds are fixed, dropout is off and
 training stops at the bar. ``MODEL_ZOO_LEARN_SEED`` picks another seed, and each test
 prints the steps it took (``-rP``)::
 
@@ -66,8 +66,16 @@ RATES = {
     "time_to_event_prediction": ((1e-2, 1e-3), 400),
 }
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
-#: Tried first, to save the steps of the rates that fail: at 1e-3 and above this head's ReLU dies.
-FIRST_RATE = {"keypoint_detection/pytorch/cpn_heatmap": 1e-4}
+#: The same for one template.
+OWN_RATES = {
+    # At 1e-3 and above the ReLU in front of its last layer dies.
+    "keypoint_detection/pytorch/cpn_heatmap": ((1e-4,), 500),
+    # Slow steps, and an open bug: without the sigmoid it names they learn in 6 and 16 steps.
+    "semantic_segmentation/pytorch/mask2former": ((1e-4,), 40),
+    "semantic_segmentation/pytorch/oneformer": ((1e-4,), 40),
+}
+#: Model types that return a dict of losses in training and boxes in evaluation.
+DETECTORS = ("torchvision_detection", "rcnn")
 #: Header fields rewritten to a smaller value, where the template declares a larger one.
 SMALL = {
     "keypoint_detection": {"image_size": 32},
@@ -80,7 +88,11 @@ SMALL = {
 DETECTOR_EVERY = 5
 
 #: Templates that do not learn: the message they fail with, and their ticket. Strict.
-NOT_LEARNING: dict[str, tuple[str, str]] = {}
+NOT_LEARNING: dict[str, tuple[str, str]] = {
+    "image_classification/pytorch/squeezenet": ("does not learn one tiny batch", "tracebloc/model-zoo#887"),
+    "semantic_segmentation/pytorch/mask2former": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
+    "semantic_segmentation/pytorch/oneformer": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
+}
 
 
 def _rows() -> list[dict]:
@@ -374,7 +386,7 @@ def _detector(torch, m, model) -> Problem:
 
 
 def _problem(torch, m, model) -> Problem:
-    if getattr(m, "model_type", "") in ("torchvision_detection", "rcnn"):
+    if getattr(m, "model_type", "") in DETECTORS:
         return _detector(torch, m, model)
     if hasattr(m, "image_size"):
         return _image(torch, m, model)
@@ -415,10 +427,8 @@ def _overfit(torch, build, problem_of, rate: float, limit: int, seed: int) -> tu
     return None, lowest, bar
 
 
-def assert_learns(torch, name: str, category: str, build, problem_of, seed: int = 0) -> None:
-    rates, limit = RATES.get(category, DEFAULT_RATES)
-    if name in FIRST_RATE:
-        rates = (FIRST_RATE[name], *(r for r in rates if r != FIRST_RATE[name]))
+def assert_learns(torch, name: str, kind: str, build, problem_of, seed: int = 0) -> None:
+    rates, limit = OWN_RATES.get(name) or RATES.get(kind, DEFAULT_RATES)
     tried = []
     for rate in rates:
         steps, lowest, bar = _overfit(torch, build, problem_of, rate, limit, seed)
@@ -439,7 +449,7 @@ def test_a_template_overfits_one_tiny_batch(row: dict) -> None:
     assert_learns(
         torch,
         row["id"],
-        row["category"],
+        "object_detection" if row["model_type"] in DETECTORS else row["category"],
         lambda: _build(module),
         lambda model: _problem(torch, module, model),
         seed,
@@ -453,7 +463,8 @@ def test_the_parts_train_every_indexed_template_once() -> None:
         parts = [_selected(rows, (i, count)) for i in range(1, count + 1)]
         assert sorted(r["id"] for part in parts for r in part) == [r["id"] for r in rows]
     assert {r["category"] for r in _selected(rows, None)} == set(LIGHT)
-    assert set(NOT_LEARNING) <= {r["id"] for r in rows if r["params"] <= SIZE_LIMIT}
+    trained = {r["id"] for r in rows if r["params"] <= SIZE_LIMIT}
+    assert set(NOT_LEARNING) | set(OWN_RATES) <= trained
 
 
 @pytest.mark.parametrize("value", ["", "0/3", "4/3", "3"])
