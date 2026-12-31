@@ -66,6 +66,8 @@ RATES = {
     "time_to_event_prediction": ((1e-2, 1e-3), 400),
 }
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
+#: Tried first, to save the steps of the rates that fail: at 1e-3 and above this head's ReLU dies.
+FIRST_RATE = {"keypoint_detection/pytorch/cpn_heatmap": 1e-4}
 #: Header fields rewritten to a smaller value, where the template declares a larger one.
 SMALL = {
     "keypoint_detection": {"image_size": 32},
@@ -415,6 +417,8 @@ def _overfit(torch, build, problem_of, rate: float, limit: int, seed: int) -> tu
 
 def assert_learns(torch, name: str, category: str, build, problem_of, seed: int = 0) -> None:
     rates, limit = RATES.get(category, DEFAULT_RATES)
+    if name in FIRST_RATE:
+        rates = (FIRST_RATE[name], *(r for r in rates if r != FIRST_RATE[name]))
     tried = []
     for rate in rates:
         steps, lowest, bar = _overfit(torch, build, problem_of, rate, limit, seed)
