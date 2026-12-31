@@ -10,9 +10,12 @@ source the registry adds cannot go unread there.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
+import urllib.request
+from urllib.parse import urlsplit
 
 import contract_copies_fixtures as fx
 import pytest
@@ -248,6 +251,77 @@ def test_write_scrubs_a_tracker_reference_from_an_upstream_note(tmp_path):
 @pytest.mark.parametrize("argv", [["--write"], ["--write", "--ref", "v1.2.3"], ["--write", "--ref", "develop", "--tree", "backend=/x"]])
 def test_write_takes_a_producer_branch_over_the_network_only(argv):
     assert tool.run(argv) == 2
+
+
+# ── reading the producer ───────────────────────────────────────────────────
+
+
+class _Producer:
+    """The GitHub API as the tool reads it: ``sha`` for every ref, and the
+    sources of ``trees`` at every commit. Records each path it is asked for."""
+
+    def __init__(self, trees, sha="a" * 40):
+        self.trees, self.sha, self.asked = trees, sha, []
+
+    def open(self, request, timeout):
+        path = urlsplit(request.full_url).path
+        self.asked.append(path)
+        _, repos, owner, repo, kind, rest = path.split("/", 5)
+        assert (repos, owner) == ("repos", tool.OWNER), path
+        if kind == "commits":
+            return io.BytesIO(self.sha.encode())
+        assert kind == "contents", path
+        return io.BytesIO((self.trees[repo] / rest).read_bytes())
+
+
+@pytest.fixture
+def producer(monkeypatch, tmp_path):
+    """A synthetic producer answering over HTTP, and copies pinned to it."""
+    served = _Producer(fx.producer_tree(tmp_path / "p"))
+    served.copies = fx.rendered_copies(tool, served.trees, tmp_path / "c")
+    monkeypatch.setattr(tool, "_token", lambda: None)
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: served)
+    return served
+
+
+@pytest.mark.parametrize("ref", [[], ["--ref", "develop"]], ids=["pinned", "branch"])
+def test_copies_agree_with_the_producer_read_over_http(producer, ref):
+    assert tool.run(["--copies", str(producer.copies), *ref]) == 0
+    read = {p.split("/", 5)[5] for p in producer.asked if "/contents/" in p}
+    assert read == {p for c in tool.COPIES for p in c.paths}
+
+
+@pytest.mark.parametrize("ref", [[], ["--ref", "develop"]], ids=["pinned", "branch"])
+@pytest.mark.parametrize("sha", ["", "a" * 7, "a" * 39, "a" * 41, "g" * 40], ids=["empty", "short", "39", "41", "not-hex"])
+def test_a_ref_that_resolves_to_no_full_commit_id_is_a_refusal(producer, capsys, sha, ref):
+    producer.sha = sha
+    assert tool.run(["--copies", str(producer.copies), *ref]) == 2
+    assert "did not resolve to a commit" in capsys.readouterr().err
+    assert not [p for p in producer.asked if "/contents/" in p], "a source was read at that id"
+
+
+@pytest.mark.parametrize("copy", tool.COPIES, ids=lambda c: c.file)
+def test_a_source_that_is_a_symlink_is_a_refusal(copy, tmp_path, capsys):
+    """The link leads to the very same bytes, so only its being a link differs."""
+    trees = fx.producer_tree(tmp_path / "p")
+    copies = fx.rendered_copies(tool, trees, tmp_path / "c")
+    argv = ["--copies", str(copies), "--only", copy.file, *fx.tree_args(trees)]
+    assert tool.run(argv) == 0
+    source = trees[copy.repo] / copy.paths[-1]
+    source.symlink_to(source.rename(tmp_path / "elsewhere"))
+    assert source.is_file()
+    assert tool.run(argv) == 2
+    assert f"{copy.repo}:{copy.paths[-1]} is not a file in the checkout" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("copy, path", [(c, p) for c in tool.COPIES for p in c.paths], ids=lambda v: getattr(v, "file", v))
+def test_a_source_that_is_not_the_blob_the_copy_pins_is_drift(producer, capsys, copy, path):
+    """One newline more: the contract fields still agree, and only the blob differs."""
+    source = producer.trees[copy.repo] / path
+    source.write_bytes(source.read_bytes() + b"\n")
+    assert tool.run(["--copies", str(producer.copies), "--only", copy.file]) == 1
+    err = capsys.readouterr().err.splitlines()
+    assert err == [f"DRIFT: {copy.file}: {path} at the pinned commit is not the blob it pins"]
 
 
 # ── where the checks run ───────────────────────────────────────────────────
