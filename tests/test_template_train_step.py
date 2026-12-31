@@ -159,8 +159,6 @@ CANNOT_FIT = {
     "tabular_regression/sklearn/ebm_regressor.py": ("ctypes.ArgumentError", "#785"),
     # A log-link Tweedie needs y >= 0; the engine z-scores the target by default (#786).
     "tabular_regression/sklearn/tweedie_regressor.py": ("ValueError", "#786"),
-    # alpha=1.0 zeroes every coefficient once features and target are z-scored (#787).
-    "tabular_regression/sklearn/lasso.py": ("AssertionError", "#787"),
 }
 
 
@@ -343,13 +341,14 @@ def test_sklearn_template_fits(rel: str) -> None:
 
 @pytest.mark.parametrize("rel", _cases(SKLEARN_REGRESSION_CASES))
 def test_sklearn_regression_template_fits(rel: str) -> None:
-    """A fit on a tiny table whose target is a line in two features must explain it.
+    """A fit on a tiny table whose target is linear must explain it, when two features
+    carry the signal and when all of them share it.
 
-    The target is z-scored, as the engine hands it to a regressor by default
+    A penalty that is too strong for unit-scale data can pass the first and drop every
+    feature in the second, where each one correlates weakly. The target is z-scored, as the engine hands it to a regressor by default
     (``RegressionTargetScalingStep`` under ``normalize_regression_target``). The
     bar is a training R^2 of 0.2: a constant predictor scores 0, while a
-    template's own regularisation may keep it well short of 1 (the default
-    ElasticNet scores 0.3).
+    template's own regularisation may keep it short of 1.
     """
     pytest.importorskip("sklearn", reason="scikit-learn not installed in this CI job")
     _skip_unless_selected("sklearn")
@@ -357,20 +356,22 @@ def test_sklearn_regression_template_fits(rel: str) -> None:
 
     module = _load(ZOO / rel)
     assert module.num_feature_points >= 2, f"{rel}: too few features"
-    rng = np.random.default_rng(0)
-    x = rng.normal(size=(200, module.num_feature_points))
-    y = 10.0 + 3.0 * x[:, 0] + 2.0 * x[:, 1] + rng.normal(scale=0.1, size=len(x))
-    y = (y - y.mean()) / y.std()
+    for signal in ("two features", "every feature"):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, module.num_feature_points))
+        line = 3.0 * x[:, 0] + 2.0 * x[:, 1] if signal == "two features" else x.sum(axis=1)
+        y = 10.0 + line + rng.normal(scale=0.1, size=len(x))
+        y = (y - y.mean()) / y.std()
 
-    model = _build(module)
-    if _imputes(model):
-        x[0, -1] = np.nan
-    model = model.fit(x, y)
-    pred = np.asarray(model.predict(x), dtype=float).ravel()
-    assert pred.shape == y.shape and np.isfinite(pred).all(), rel
-    r2 = 1.0 - float(((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum())
-    assert r2 >= 0.2, f"{rel}: training R^2 {r2:.2f} on a linear target"
-    _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
+        model = _build(module)
+        if _imputes(model):
+            x[0, -1] = np.nan
+        model = model.fit(x, y)
+        pred = np.asarray(model.predict(x), dtype=float).ravel()
+        assert pred.shape == y.shape and np.isfinite(pred).all(), rel
+        r2 = 1.0 - float(((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum())
+        assert r2 >= 0.2, f"{rel}: training R^2 {r2:.2f} on a target linear in {signal}"
+        _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
 
 
 def _planted_survival_table(features: int):
