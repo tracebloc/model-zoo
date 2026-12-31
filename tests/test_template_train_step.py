@@ -154,19 +154,13 @@ ESTIMATOR_CASES = [*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES, *
 #: the error that shows it. Strict: one that starts passing goes red until its entry
 #: is removed.
 CANNOT_FIT = {
-    # interpret-core 0.6.x hands ctypes a numpy.bool, which numpy 2.x refuses (#785).
-    "tabular_classification/sklearn/ebm_classifier.py": ("ctypes.ArgumentError", "#785"),
-    "tabular_regression/sklearn/ebm_regressor.py": ("ctypes.ArgumentError", "#785"),
     # A log-link Tweedie needs y >= 0; the engine z-scores the target by default (#786).
     "tabular_regression/sklearn/tweedie_regressor.py": ("ValueError", "#786"),
 }
 
 
 def _cases(rels: list[str]) -> list:
-    import ctypes
-
     errors = {
-        "ctypes.ArgumentError": ctypes.ArgumentError,
         "ValueError": ValueError,
         "AssertionError": AssertionError,
     }
