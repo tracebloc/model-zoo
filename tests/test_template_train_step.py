@@ -18,7 +18,8 @@ at 64px rather than its declared size. Object detection has its own file,
 
 The estimator half is derived from ``model_zoo/index.v1.json``: every
 ``sklearn`` and ``scikit_survival`` row fits a tiny planted table and must learn
-it, so a new estimator template is covered the day it is indexed. The two
+it, then score a row the same alone, in the table and after a pickle round trip, so
+a new estimator template is covered the day it is indexed. The two
 stability-selection templates are left to ``test_stability_selection.py``,
 which fits them against planted features of its own (``FIT_ELSEWHERE``).
 """
@@ -222,6 +223,28 @@ def _assert_trains(torch, model, batch, name: str, optimizer_cls=None) -> None:
     assert torch.isfinite(pred).all(), f"{name}: eval output is not finite"
 
 
+def _assert_predictions_stable(model, x, predict, name: str) -> None:
+    """A fitted estimator scores a row the same alone as in the table, and the same
+    again after a round trip through pickle, which is how it is stored."""
+    import pickle
+
+    import numpy as np
+
+    whole = np.asarray(predict(model, x), dtype=float)
+    assert whole.shape[0] == len(x), f"{name}: {whole.shape} for {len(x)} rows"
+    for i in (0, len(x) - 1):
+        alone = np.asarray(predict(model, x[i : i + 1]), dtype=float)
+        assert alone.shape == (1, *whole.shape[1:]), f"{name}: {alone.shape} for one row"
+        assert np.allclose(alone[0], whole[i], rtol=1e-5, atol=1e-7), (
+            f"{name}: row {i} scores {alone[0]} alone and {whole[i]} in the table"
+        )
+    again = np.asarray(predict(pickle.loads(pickle.dumps(model)), x), dtype=float)
+    # Not bit for bit: a forest adds its trees up in the order its threads finish.
+    assert np.allclose(again, whole, rtol=1e-9, atol=1e-12), (
+        f"{name}: the pickled model predicts something else"
+    )
+
+
 def test_cases_name_one_template_per_category() -> None:
     """Guard the table: each entry exists, is a template, and sits in the
     category it is keyed under, so a rename cannot leave a case pointing nowhere."""
@@ -313,6 +336,7 @@ def test_sklearn_template_fits(rel: str) -> None:
     assert proba.shape == (len(y), classes) and np.isfinite(proba).all(), rel
     accuracy = float((np.asarray(model.predict(x)).ravel() == y).mean())
     assert accuracy >= 0.9, f"{rel}: training accuracy {accuracy:.2f} on separable data"
+    _assert_predictions_stable(model, x, lambda m, rows: m.predict_proba(rows), rel)
 
 
 @pytest.mark.parametrize("rel", _cases(SKLEARN_REGRESSION_CASES))
@@ -339,10 +363,12 @@ def test_sklearn_regression_template_fits(rel: str) -> None:
     model = _build(module)
     if _imputes(model):
         x[0, -1] = np.nan
-    pred = np.asarray(model.fit(x, y).predict(x), dtype=float).ravel()
+    model = model.fit(x, y)
+    pred = np.asarray(model.predict(x), dtype=float).ravel()
     assert pred.shape == y.shape and np.isfinite(pred).all(), rel
     r2 = 1.0 - float(((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum())
     assert r2 >= 0.2, f"{rel}: training R^2 {r2:.2f} on a linear target"
+    _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
 
 
 @pytest.mark.parametrize("rel", _cases(SURVIVAL_CASES))
@@ -366,10 +392,12 @@ def test_survival_template_fits(rel: str) -> None:
     event = rng.random(len(x)) >= 0.25
     y = Surv.from_arrays(event=event, time=time)
 
-    risk = np.asarray(_build(module).fit(x, y).predict(x), dtype=float)
+    model = _build(module).fit(x, y)
+    risk = np.asarray(model.predict(x), dtype=float)
     assert risk.shape == (len(x),) and np.isfinite(risk).all(), rel
     cindex = concordance_index_censored(event, time, risk)[0]
     assert cindex >= 0.7, f"{rel}: concordance {cindex:.2f} on a planted risk feature"
+    _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
 
 
 def test_guard_rejects_a_step_that_moves_nothing() -> None:
@@ -430,6 +458,39 @@ def test_guard_rejects_a_template_that_learns_nothing(monkeypatch) -> None:
     monkeypatch.setitem(globals(), "_load", constant)
     with pytest.raises(AssertionError, match="training accuracy"):
         test_sklearn_template_fits("tabular_classification/sklearn/logistic_regression.py")
+
+
+class _LeaksTheTable:
+    """Scores a row against the mean of the rows it came with."""
+
+    def predict(self, x):
+        return x[:, 0] - x[:, 0].mean()
+
+
+class _LosesItsState(_LeaksTheTable):
+    """Scores a row alone, but leaves its coefficient out of the pickle."""
+
+    coef = 1.0
+
+    def __init__(self):
+        self.coef = 2.0
+
+    def predict(self, x):
+        return x[:, 0] * self.coef
+
+    def __getstate__(self):
+        return {}
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [(_LeaksTheTable, "alone and"), (_LosesItsState, "pickled model predicts something else")],
+)
+def test_guard_rejects_an_unstable_estimator(model, message: str) -> None:
+    np = pytest.importorskip("numpy", reason="numpy not installed in this CI job")
+    x = np.arange(12.0).reshape(4, 3)
+    with pytest.raises(AssertionError, match=message):
+        _assert_predictions_stable(model(), x, lambda m, rows: m.predict(rows), "guard")
 
 
 def test_guard_rejects_a_regressor_that_learns_nothing(monkeypatch) -> None:
