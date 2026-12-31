@@ -258,19 +258,24 @@ def test_write_takes_a_producer_branch_over_the_network_only(argv):
 
 class _Producer:
     """The GitHub API as the tool reads it: ``sha`` for every ref, and the
-    sources of ``trees`` at every commit. Records each path it is asked for."""
+    sources of ``trees`` at every commit. Records each path it is asked for,
+    and each ref it is asked to resolve or read."""
 
     def __init__(self, trees, sha="a" * 40):
         self.trees, self.sha, self.asked = trees, sha, []
+        self.resolved, self.read_at = set(), set()
 
     def open(self, request, timeout):
-        path = urlsplit(request.full_url).path
+        url = urlsplit(request.full_url)
+        path = url.path
         self.asked.append(path)
         _, repos, owner, repo, kind, rest = path.split("/", 5)
         assert (repos, owner) == ("repos", tool.OWNER), path
         if kind == "commits":
+            self.resolved.add(rest)
             return io.BytesIO(self.sha.encode())
         assert kind == "contents", path
+        self.read_at.add(url.query)
         return io.BytesIO((self.trees[repo] / rest).read_bytes())
 
 
@@ -289,6 +294,9 @@ def test_copies_agree_with_the_producer_read_over_http(producer, ref):
     assert tool.run(["--copies", str(producer.copies), *ref]) == 0
     read = {p.split("/", 5)[5] for p in producer.asked if "/contents/" in p}
     assert read == {p for c in tool.COPIES for p in c.paths}
+    # ``rendered_copies`` pins this commit; every source is read at the id it resolves to.
+    assert producer.resolved == ({"develop"} if ref else {"0" * 40})
+    assert producer.read_at == {f"ref={producer.sha}"}
 
 
 @pytest.mark.parametrize("ref", [[], ["--ref", "develop"]], ids=["pinned", "branch"])
@@ -359,6 +367,43 @@ def test_the_drift_run_checks_out_every_source_of_every_copy(repo):
     assert f"--tree {repo}=_producer/{repo}" in _drift()
     token = next(s for s in wf.steps(wf.job_block(_drift(), "drift")) if "create-github-app-token" in s)
     assert f"            {repo}\n" in token, f"the token cannot read {repo}"
+
+
+def _step_heads(job: str) -> list[str]:
+    """The first line of each step, as written but for an action's pinned version."""
+    lines = wf.strip_comments(job).splitlines()
+    assert lines.count("    steps:") == 1, "expected one block-form `steps:`"
+    heads = []
+    for line in lines[lines.index("    steps:") + 1 :]:
+        if re.match(r" {0,4}\S", line):
+            break
+        if re.match(r" {6}\S", line):
+            heads.append(re.sub(r"@[0-9a-f]{40}.*", "", line.strip()))
+    return heads
+
+
+DRIFT_STEPS = [
+    "- uses: actions/checkout",
+    "- name: Mint a producer-read token",
+    "- name: Check out the backend's sources",
+    "- name: Check out the engine's sources",
+    "- name: Check out the SDK's sources",
+    "- name: Assert this branch's copies match the producer's branch",
+]
+
+
+def test_the_drift_check_runs_isolated_and_no_other_step_runs():
+    """``-I`` keeps the environment and the current folder off the import path."""
+    job = wf.job_block(_drift(), "drift")
+    assert _step_heads(job) == DRIFT_STEPS
+    assert wf.untrusted_runs(job) == ["python3 -I tools/contract_copies.py --copies"]
+
+
+@pytest.mark.parametrize("head", ["- run: bash x.sh", "- run: node x.js", "- name: Extra", "- uses: ./local", "-"])
+def test_a_step_added_to_the_drift_job_is_seen(head):
+    job = wf.job_block(_drift(), "drift")
+    added = wf.mutate(job, "    steps:\n", f"    steps:\n      {head}\n        shell: bash\n")
+    assert _step_heads(added) == [head, *DRIFT_STEPS]
 
 
 def test_the_drift_log_never_asks_for_producer_values():

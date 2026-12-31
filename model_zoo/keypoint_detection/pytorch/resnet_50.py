@@ -67,19 +67,21 @@ class SimpleBaseline(nn.Module):
         self.final_layer = nn.Conv2d(256, num_feature_points, kernel_size=1, stride=1)
 
     def forward(self, x):
+        in_h, in_w = x.shape[-2:]
         x = self.backbone(x)
         x = self.deconv_layers(x)
         heatmap = self.final_layer(x)
 
-        # Extract keypoints by finding the maximum locations in the heatmaps
-        batch_size, num_feature_points, _, _ = heatmap.size()
-        keypoints = torch.zeros((batch_size, num_feature_points, 3), device=heatmap.device)
+        # Position: the heatmap's softmax-weighted mean, which has a gradient, unlike the
+        # index of its highest cell. Targets are pixels of the input image, so the cells
+        # are spread over the input's own height and width.
+        batch_size, num_feature_points, h, w = heatmap.size()
+        flat = heatmap.reshape(batch_size, num_feature_points, -1)
+        probs = torch.softmax(flat, dim=-1).view(batch_size, num_feature_points, h, w)
+        xs = torch.linspace(0, in_w - 1, w, device=heatmap.device)
+        ys = torch.linspace(0, in_h - 1, h, device=heatmap.device)
+        x_coord = (probs.sum(dim=2) * xs).sum(dim=-1)
+        y_coord = (probs.sum(dim=3) * ys).sum(dim=-1)
+        visibility = flat.max(dim=-1).values
 
-        for i in range(num_feature_points):
-            heatmap_i = heatmap[:, i, :, :].reshape(batch_size, -1)
-            maxvals, idxs = torch.max(heatmap_i, dim=1)
-            keypoints[:, i, 0] = idxs % heatmap.size(3)  # X-coordinate
-            keypoints[:, i, 1] = idxs // heatmap.size(3)  # Y-coordinate
-            keypoints[:, i, 2] = maxvals  # Visibility
-
-        return keypoints
+        return torch.stack([x_coord, y_coord, visibility], dim=-1)

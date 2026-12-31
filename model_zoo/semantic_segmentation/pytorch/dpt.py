@@ -23,6 +23,7 @@ SEED_EXCLUDED_PREFIXES = ("auxiliary_head.head.4.", "head.head.4.")
 
 framework = "pytorch"
 main_method = "MyModel"
+# From the model card, which Hugging Face and Intel wrote. The authors' repository says MIT.
 license = "Apache-2.0"
 image_size = 480
 batch_size = 4

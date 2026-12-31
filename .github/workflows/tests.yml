@@ -1,12 +1,12 @@
 name: Tests
 
 # THE REPO'S ONE TEST WORKFLOW. Its `Unit tests` job is the one unit-suite check every
-# train repo posts, under that name. It needs the three framework suites below and is
-# green only when each of them succeeded.
+# train repo posts, under that name. It needs the three framework suites below and
+# `template-learns`, and is green only when each of them succeeded.
 #
 # `pytest tests/` in each framework's environment: each guard's behaviour tests and every
-# template's contract tests, and `coverage`, their combined figure against .coveragerc's
-# floor. The template upload, schema and category checks stay in
+# template's contract tests; `template-learns`, every PyTorch template overfitting one
+# tiny batch; and `coverage`, the suites' combined figure against .coveragerc's floor. The template upload, schema and category checks stay in
 # ci.yml beside lint, behind `ci-gate`.
 
 on:
@@ -63,6 +63,32 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+  # ── Every PyTorch template learns, not only takes a step ──
+  #
+  # tests/test_template_learns.py: each template overfits one tiny batch. Its small table
+  # and time-series templates also run in test-pytorch; here MODEL_ZOO_LEARN deals every
+  # template out over the shards. It records no coverage: test-pytorch builds the same code.
+  template-learns:
+    name: template-learns (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/requirements/pytorch.txt
+      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
+      # -rPs prints the steps each template took and every template skipped for its size.
+      - run: pytest tests/test_template_learns.py -v -rPs --durations=15
+        env:
+          MODEL_ZOO_LEARN: ${{ matrix.shard }}/${{ strategy.job-total }}
 
   test-sklearn:
     timeout-minutes: 30
@@ -121,7 +147,7 @@ jobs:
   # cancelled: a skipped check reads as passing. Green only when every suite succeeded.
   unit-tests:
     name: Unit tests
-    needs: [test-pytorch, test-sklearn, test-survival]
+    needs: [test-pytorch, template-learns, test-sklearn, test-survival]
     if: ${{ always() }}
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 2

@@ -143,3 +143,46 @@ def test_mismatched_state_dict_goes_red(tmp_path):
 
     assert result.returncode != 0
     assert "strict load" not in result.stdout
+
+
+def _run_prep(tmp_path: pathlib.Path, ship_source: str, *drop: str):
+    """The command a person runs, on two templates written here. ``drop`` names
+    options to leave out."""
+    (tmp_path / "prep.py").write_text(OFFLINE_TEMPLATE)
+    (tmp_path / "ship.py").write_text(ship_source)
+    options = {
+        "--prep": tmp_path / "prep.py",
+        "--ship": tmp_path / "ship.py",
+        "--out": tmp_path / "dist" / "net_weights.pkl",
+    }
+    argv = [str(part) for item in options.items() if item[0] not in drop for part in item]
+    result = subprocess.run(
+        [sys.executable, str(TOOL), *argv], capture_output=True, text=True, check=False
+    )
+    return result, options["--out"]
+
+
+def test_a_pair_that_matches_is_written(tmp_path):
+    result, out = _run_prep(tmp_path, OFFLINE_TEMPLATE)
+    assert result.returncode == 0, result.stderr
+    assert "strict-load verified" in result.stdout
+    state = torch.load(out, weights_only=True)
+    assert {k: tuple(v.shape) for k, v in state.items()} == {"weight": (2, 4), "bias": (2,)}
+
+
+def test_a_pair_of_different_width_writes_nothing(tmp_path):
+    wider = OFFLINE_TEMPLATE.replace("nn.Linear(4, 2)", "nn.Linear(8, 2)")
+    assert wider != OFFLINE_TEMPLATE
+    result, out = _run_prep(tmp_path, wider)
+    assert result.returncode != 0, result.stdout
+    assert "size mismatch" in result.stderr
+    assert "strict-load verified" not in result.stdout
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("option", ["--prep", "--ship", "--out"])
+def test_a_missing_option_is_a_usage_error(tmp_path, option):
+    result, out = _run_prep(tmp_path, OFFLINE_TEMPLATE, option)
+    assert result.returncode == 2, result.stdout
+    assert "are all required" in result.stderr
+    assert not out.exists()

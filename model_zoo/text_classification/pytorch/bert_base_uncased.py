@@ -29,6 +29,7 @@ SEED_EXCLUDED_PREFIXES = ("classifier.",)
 framework = "pytorch"
 main_class = "MyModel"
 category = "text_classification"
+license = "Apache-2.0"
 model_type = ""
 tokenizer_file = "bert_base_uncased_tokenizer.json"
 batch_size = 16

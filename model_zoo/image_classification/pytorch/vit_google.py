@@ -26,6 +26,7 @@ SEED_EXCLUDED_PREFIXES = ("vit.classifier.",)
 
 framework = "pytorch"
 main_class = "VisionTransformer"
+license = "Apache-2.0"
 image_size = 224
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
 batch_size = 8

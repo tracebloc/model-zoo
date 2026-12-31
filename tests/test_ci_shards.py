@@ -2,6 +2,7 @@
 
 The split is `--shard` in tests/conftest.py; the shards and the `coverage` job that
 combines them are in .github/workflows/tests.yml, ci-gate in .github/workflows/ci.yml.
+`template-learns`, in tests.yml too, is split by template: tests/test_template_learns.py.
 """
 
 import re
@@ -16,9 +17,9 @@ CI = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"
 JOB = wf.strip_comments(wf.job_block(TESTS, "test-pytorch"))
 
 
-def _shards() -> list[int]:
-    found = re.findall(r"^        shard: \[([0-9, ]+)\]$", JOB, re.MULTILINE)
-    assert len(found) == 1, "test-pytorch has no single `shard: [1, 2, ...]` matrix"
+def _shards(job: str = JOB) -> list[int]:
+    found = re.findall(r"^        shard: \[([0-9, ]+)\]$", job, re.MULTILINE)
+    assert len(found) == 1, "the job has no single `shard: [1, 2, ...]` matrix"
     return [int(n) for n in found[0].split(",")]
 
 
@@ -77,6 +78,14 @@ def test_ci_runs_every_shard_and_keeps_each_shards_coverage_apart():
     assert "          name: coverage-test-pytorch-${{ matrix.shard }}\n" in JOB
     assert "          path: .coverage.test-pytorch-${{ matrix.shard }}\n" in JOB
     assert not re.search(r"^    if:|continue-on-error|exclude:|include:", JOB, re.MULTILINE)
+
+
+def test_ci_trains_every_part_of_the_templates():
+    job = wf.strip_comments(wf.job_block(TESTS, "template-learns"))
+    assert _shards(job) == list(range(1, len(_shards(job)) + 1))
+    assert "      - run: pytest tests/test_template_learns.py -v -rPs --durations=15\n" in job
+    assert "          MODEL_ZOO_LEARN: ${{ matrix.shard }}/${{ strategy.job-total }}" in job
+    assert not re.search(r"^    if:|continue-on-error|exclude:|include:", job, re.MULTILINE)
 
 
 def test_coverage_combines_every_job_that_records_it():

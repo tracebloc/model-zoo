@@ -134,6 +134,14 @@ def test_label_for(name: str, label: str) -> None:
     assert build_index.label_for(name) == label
 
 
+def test_a_name_given_by_id_is_that_template_alone() -> None:
+    """Two tasks have an ``hrnet``; only the keypoint one is the small network."""
+    index = json.loads(build_index.INDEX_PATH.read_text())
+    labels = {row["id"]: row["label"] for row in index["templates"]}
+    assert labels["keypoint_detection/pytorch/hrnet"] == "HRNet small"
+    assert labels["semantic_segmentation/pytorch/hrnet"] == "HRNet"
+
+
 def test_no_two_templates_in_one_task_share_a_label() -> None:
     """A picker lists one task's templates by label: two equal labels there
     cannot be told apart."""

@@ -55,6 +55,7 @@ def sync(tmp_path):
         )
 
     run.staging = staging
+    run.aws = aws
     run.calls = lambda: log.read_text().splitlines() if log.exists() else []
     return run
 
@@ -83,6 +84,15 @@ def test_nothing_is_sent_when_a_dump_is_missing(sync):
     assert out.returncode == 1
     assert "MISSING  b_net" in out.stdout and "nothing uploaded: 1" in out.stderr
     assert sync.calls() == []
+
+
+def test_a_failed_store_command_stops_the_upload(sync):
+    sync.aws.write_text(sync.aws.read_text() + "exit 1\n")
+    out = sync("upload")
+    assert out.returncode == 1
+    assert "aws command failed (1)" in out.stderr
+    assert "uploaded" not in out.stdout
+    assert len(sync.calls()) == 1, "the upload went on after the first failure"
 
 
 NOT_BARE = ["../x", "/tmp/x", "sub/x", "sub\\x", "..", ".", "", None]
@@ -151,3 +161,38 @@ def test_every_name_the_zoo_files_a_dump_under_is_accepted(monkeypatch):
     assert len(stems) > 50
     assert [n for n in names if not tool._is_bare_name(n)] == []
     assert [n for n in names if not tool._is_bare_name(f"{n}_weights.pkl")] == []
+
+
+@pytest.fixture
+def store(sync, tmp_path):
+    """The stub ``aws`` serves objects from this folder; both dumps are in it."""
+    folder = tmp_path / "store"
+    sync.aws.write_text(sync.aws.read_text() + f'cp "{folder}/${{3#s3://test-bucket/}}" "$4"\n')
+    for name, meta in json.loads((sync.staging / "manifest.json").read_text())["entries"].items():
+        target = folder / "zoo-weights" / name / meta["sha256"][:12] / meta["file"]
+        target.parent.mkdir(parents=True)
+        target.write_bytes(name.encode())
+    return folder
+
+
+def test_fetch_brings_the_one_dump_asked_for(sync, store, tmp_path):
+    out = sync("fetch", "b_net", "--dest", str(tmp_path / "dist"))
+    assert out.returncode == 0, out.stderr
+    got = {p.name: p.read_bytes() for p in (tmp_path / "dist").iterdir()}
+    assert got == {"b_net_weights.pkl": b"b_net"}
+
+
+def test_fetch_refuses_a_template_the_manifest_does_not_name(sync, store, tmp_path):
+    out = sync("fetch", "c_net", "--dest", str(tmp_path / "dist"))
+    assert out.returncode == 1
+    assert "unknown template 'c_net'" in out.stderr
+    assert sync.calls() == []
+
+
+def test_fetch_removes_a_dump_that_is_not_what_the_manifest_records(sync, store, tmp_path):
+    (dump,) = store.rglob("b_net_weights.pkl")
+    dump.write_bytes(b"other")
+    out = sync("fetch", "b_net", "--dest", str(tmp_path / "dist"))
+    assert out.returncode == 1
+    assert "sha256 mismatch for b_net" in out.stderr
+    assert list((tmp_path / "dist").iterdir()) == []

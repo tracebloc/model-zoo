@@ -427,7 +427,7 @@
       "category": "keypoint_detection",
       "framework": "pytorch",
       "model_type": "",
-      "label": "HRNet",
+      "label": "HRNet small",
       "batch": 56,
       "forecast_window": null,
       "params": 1577520,

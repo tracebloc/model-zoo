@@ -17,8 +17,10 @@ vocab_size = 30522
 class ConvMLM(nn.Module):
     """Stacked 1D convolutional encoder for masked language modeling.
 
-    ~47M parameters. Uses dilated causal convolutions instead of
+    ~47M parameters. Uses dilated convolutions instead of
     self-attention — no quadratic memory cost in sequence length.
+    Each one is padded equally on both sides, so a masked token is
+    predicted from the words before and after it.
     Trains significantly faster than transformer models on CPU and
     serves as a non-attention baseline for ablation studies.
     """

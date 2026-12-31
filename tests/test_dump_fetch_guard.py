@@ -870,6 +870,19 @@ def _named(proc: subprocess.CompletedProcess) -> list[str]:
     return [name for name in _ENTRY_NAMES if name in proc.stdout + proc.stderr]
 
 
+@pytest.mark.parametrize("served", [None, b"corrupted"], ids=["fetched", "refused"])
+def test_the_fetch_log_names_no_manifest_entry(checkout: Checkout, served: bytes | None):
+    """The hook names each entry in its report, which stays on the runner,
+    whether the fetch succeeds or not."""
+    checkout.install_real_tool()
+    sha = checkout.stage("alpha", b"a", serve=served)
+    proc = checkout.run(store_uri=STORE_URI)
+    assert (proc.returncode == 0) is (served is None), proc.stdout + proc.stderr
+    assert "alpha" in checkout.report(), "the report names no entry, so this checks nothing"
+    log = proc.stdout + proc.stderr
+    assert not [s for s in ("alpha", sha[:12], STORE_URI) if s in log], log
+
+
 def test_MUTATION_the_hook_report_printed_to_the_log_is_caught(tmp_path: Path, guard_script: str):
     for name in ("clean", "mutant"):
         (tmp_path / name).mkdir()

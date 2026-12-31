@@ -18,4 +18,4 @@ scikit-learn==1.9.1
 xgboost==3.2.0
 lightgbm==4.6.0
 catboost==1.2.10
-interpret==0.6.9
+interpret==0.7.8

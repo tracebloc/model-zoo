@@ -37,7 +37,7 @@ jobs:
       # ruff==0.16.0, this step installs it, and `make setup` installs the same
       # file.
       - run: make lint
-      # The Makefile's own behaviour tests (guard-toolchain, in throwaway repos).
+      # The Makefile's own behaviour tests (in a throwaway repo, with the ruff above).
       # Kept out of `make check` so a local quirk cannot block a push; run here so
       # they still run on every pull request.
       - run: make test-hooks
@@ -52,7 +52,7 @@ jobs:
   # is a collection error, not a skip. tests/test_forecasting_trainable.py runs the
   # SDK's forecasting Trainable check on every forecasting template the same way.
   # tests/test_template_predictions_stable.py runs its slow templates here too: it
-  # needs no SDK, but no other job sets MODEL_ZOO_SDK_UPLOAD, which selects them.
+  # needs no SDK, but MODEL_ZOO_SDK_UPLOAD selects them, and this job runs the file with it.
   # tests/test_yolo_folder_losses.py holds the YOLO folder losses to targets the SDK builds.
   sdk-upload:
     timeout-minutes: 45
