@@ -18,7 +18,6 @@ For a larger model, use [`pytorch/resnet_sppe.py`](pytorch/resnet_sppe.py) (Sing
 
 | Model | When to pick |
 |---|---|
-| [`hrnet.py`](pytorch/hrnet.py) | HRNet with direct regression |
 | [`alphapose.py`](pytorch/alphapose.py) | AlphaPose-style SimpleBaseline, configurable backbone |
 | [`resnet_sppe.py`](pytorch/resnet_sppe.py) | SPPE on ResNet-50 |
 | [`faster_rcnn_sppe.py`](pytorch/faster_rcnn_sppe.py) | SPPE on Faster R-CNN backbone; reuses detection features |
@@ -42,6 +41,7 @@ For a larger model, use [`pytorch/resnet_sppe.py`](pytorch/resnet_sppe.py) (Sing
 | Model | Notes |
 |---|---|
 | [`resnet_50.py`](pytorch/resnet_50.py) | SimpleBaseline on ResNet-50 |
+| [`hrnet.py`](pytorch/hrnet.py) | HRNet small: plain convolutions, direct regression, ~1.6M parameters |
 | [`hrnet_heatmap.py`](pytorch/hrnet_heatmap.py) | HRNet Heatmap small: plain convolutions, heatmap output, ~1.6M parameters |
 | [`sapiens.py`](pytorch/sapiens.py) | ViT-MAE Base (pose): general ImageNet pretraining, not Meta's Sapiens |
 

@@ -85,9 +85,9 @@ def _named() -> dict[str, str]:
     """The hand-written name of each listed model that has one, by id."""
     names = {id_: build_index.template_name(pathlib.PurePosixPath(f"{id_}.py")) for id_ in ROWS}
     return {
-        id_: build_index.LABEL_NAMES[name]
+        id_: written
         for id_, name in names.items()
-        if name in build_index.LABEL_NAMES
+        if (written := build_index.written_name(name, id_))
     }
 
 
