@@ -516,6 +516,40 @@ def test_a_file_that_is_not_a_bare_name_is_malformed(tmp_path):
     assert _cats(report) == {"good": mod.MALFORMED}
 
 
+def test_a_loadable_dump_whose_hash_is_not_the_manifests_is_red(tmp_path):
+    mod = _tool()
+    dumps = _write_dumps(tmp_path)
+    entry = _entry(dumps, "good")
+    rc, report = _run(mod, tmp_path, dumps, {"good": entry})
+    assert (rc, _cats(report)) == (0, {"good": mod.OK})
+    rc, report = _run(mod, tmp_path, dumps, {"good": dict(entry, sha256="0" * 64)})
+    assert (rc, _cats(report)) == (1, {"good": mod.SHA_MISMATCH})
+
+
+class _Touches:
+    """Creates ``path`` when it is unpickled."""
+
+    def __init__(self, path: pathlib.Path):
+        self.path = path
+
+    def __reduce__(self):
+        return pathlib.Path.touch, (self.path,)
+
+
+def test_a_dump_that_is_more_than_tensors_is_refused_unrun(tmp_path):
+    mod = _tool()
+    dumps = _write_dumps(tmp_path)
+    marker = tmp_path / "marker"
+    state = {**_Ref().state_dict(), "extra": _Touches(marker)}
+    torch.save(state, dumps / "good_weights.pkl")
+    rc, report = _run(mod, tmp_path, dumps, {"good": _entry(dumps, "good")})
+    assert not marker.exists()
+    assert (rc, _cats(report)) == (1, {"good": mod.KEY_MISMATCH})
+    # The dump does create the marker when it is loaded whole.
+    torch.load(dumps / "good_weights.pkl", weights_only=False)
+    assert marker.exists()
+
+
 def test_the_cli_sweeps_a_canonical_manifest(tmp_path):
     """Through the real entry point, as the workflow calls it: defaults for
     --manifest/--dumps-dir resolve from the file's own location, so the tool

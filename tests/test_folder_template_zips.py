@@ -22,6 +22,8 @@ import io
 import os
 import pathlib
 import shutil
+import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -76,6 +78,53 @@ def test_a_folder_zip_is_flat_and_holds_every_py(folder: pathlib.Path) -> None:
         assert {"model.py", "loss.py"} <= set(names), names
         for name in names:
             assert archive.read(name) == (folder / name).read_bytes(), name
+
+
+# --- the command -------------------------------------------------------------
+
+
+@pytest.fixture
+def checkout(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A checkout of the tool and one tiny folder template with no zip yet: the
+    command finds the zoo from its own location."""
+    (tmp_path / "tools").mkdir()
+    for name in ("build_folder_zips.py", "build_index.py"):
+        shutil.copy2(ROOT / "tools" / name, tmp_path / "tools" / name)
+    folder = tmp_path / "model_zoo" / "object_detection" / "pytorch" / "net"
+    folder.mkdir(parents=True)
+    (folder / "model.py").write_text(
+        'framework = "pytorch"\ncategory = "object_detection"\nmain_class = "Net"\n'
+    )
+    (folder / "loss.py").write_text("# loss\n")
+    return tmp_path
+
+
+def _command(checkout: pathlib.Path, *flags: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(checkout / "tools" / TOOL.name), *flags],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_check_reports_and_the_plain_command_writes(checkout: pathlib.Path) -> None:
+    target = checkout / "model_zoo" / "object_detection" / "pytorch" / "net.zip"
+
+    missing = _command(checkout, "--check")
+    assert missing.returncode == 1, missing.stdout
+    assert "object_detection/pytorch/net.zip: missing" in missing.stderr
+    assert not target.exists(), "--check wrote a zip"
+
+    written = _command(checkout)
+    assert written.returncode == 0, written.stderr
+    assert written.stdout == "wrote model_zoo/object_detection/pytorch/net.zip\n"
+    with zipfile.ZipFile(target) as archive:
+        assert archive.namelist() == ["loss.py", "model.py"]
+
+    current = _command(checkout, "--check")
+    assert (current.returncode, current.stderr) == (0, "")
+    assert "up to date" in current.stdout
 
 
 # --- mutation rows for tools/build_folder_zips.py -----------------------------
