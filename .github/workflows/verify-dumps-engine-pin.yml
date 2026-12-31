@@ -27,10 +27,11 @@ name: Verify dumps against engine pin
 # on the develop push (the paths
 # below), on the weekday schedule and by dispatch. A pin bump that drifts from
 # the engine shows red on the develop push that lands it; a pull request's own
-# copy of the checker still runs in ci.yml's tests. The pull-request branches
-# below (`github.base_ref`, `github.event_name == 'pull_request'`) are dormant,
-# and keep their guards: these jobs hold tokens, so they stay safe should a
-# pull_request trigger come back.
+# copy of the checker still runs in ci.yml's tests.
+#
+# NEVER ADD A pull_request TRIGGER: the jobs that hold tokens run the commit's
+# own code, so they need code that is already reviewed.
+# tests/test_verify_dumps_workflow_triggers.py holds this.
 on:
   push:
     branches: [develop]
@@ -66,7 +67,7 @@ on:
 
 concurrency:
   group: verify-dumps-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -79,11 +80,10 @@ jobs:
   #    can read the private engine. Two rules, both pinned by
   #    tests/test_engine_pin_drift_guard.py:
   #
-  #    NOTHING THE PR CONTROLS RUNS HERE. The engine token sits in the runner's
+  #    ONLY THE COMMITTED CHECKER RUNS HERE. The engine token sits in the runner's
   #    step-output files, readable by any code in the job, so the checker is
-  #    `tools/` at the merge base (develop itself on push and schedule),
-  #    extracted outside the checkout. The PR's mirrors are read as data only.
-  #    A PR's own copy of the checker runs in ci.yml's tests instead.
+  #    `tools/` as committed at HEAD, extracted outside the checkout, and the
+  #    mirrors are read as data only.
   #
   #    NOTHING FROM THE ENGINE LEAVES HERE. This repo is public, and so are its
   #    run logs and artifacts. The checker's report names engine files and
@@ -96,9 +96,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # `git merge-base` needs history, not a shallow tip: it is where the
-          # trusted checker is extracted from.
-          fetch-depth: 0
           persist-credentials: false
       # tracebloc-engine is a separate private repo; GITHUB_TOKEN cannot read it.
       # Mint an installation token scoped to that one repo, contents:read only
@@ -157,15 +154,9 @@ jobs:
       # rather than a drift. Which pins differ and which side moved are in the
       # report, which stays on the runner; the last echo says how to read it.
       - name: Assert every mirror matches the engine's pin
-        env:
-          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          if [ -n "${BASE_REF:-}" ]; then
-            trusted_rev="$(git merge-base "origin/$BASE_REF" HEAD)"
-          else
-            trusted_rev="$(git rev-parse HEAD)"
-          fi
+          trusted_rev="$(git rev-parse HEAD)"
           work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/engine-pin.XXXXXX")"
           trusted="$work/checker"
           reports="$work/reports"
@@ -206,14 +197,11 @@ jobs:
   #    BUILD_FAIL / provenance drift. Runs only after the mirror is confirmed ==
   #    the engine.
   #
-  #    DEVELOP ONLY, NEVER A PULL REQUEST. Building a template runs its code,
-  #    and this job holds the backend token and the store's credentials, so it
-  #    runs develop's reviewed code alone: on the push, the schedule, and a
-  #    dispatch from develop. This `if:` keeps the sweep off pull requests
-  #    should a pull_request trigger come back, where `dump-manifest-guard`
-  #    alone would run. The sweep is off while the two store variables are
-  #    unset; once they are set, a template that breaks its dump shows red on
-  #    the develop push, not on the PR.
+  #    DEVELOP ONLY. Building a template runs its code, and this job holds the
+  #    backend token and the store's credentials, so it runs develop's reviewed
+  #    code alone: on the push, the schedule, and a dispatch from develop. The
+  #    sweep is off while the two store variables are unset; once they are set,
+  #    a template that breaks its dump shows red on the develop push.
   #
   #    NOTHING FROM THE MANIFEST REACHES THE LOG. The fetch hook's and the
   #    verifier's output name manifest entries, so each goes to a file on the
@@ -221,7 +209,7 @@ jobs:
   #    both.
   verify-dumps:
     needs: [engine-pin-drift-guard]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/develop'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     # `id-token: write` IS SCOPED TO THIS JOB, never the workflow: it is what
@@ -284,7 +272,6 @@ jobs:
           hashFiles('manifest.json') != ''
           && vars.TRACEBLOC_ZOO_WEIGHTS_URI != ''
           && vars.ZOO_WEIGHTS_READ_ROLE_ARN != ''
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           python-version-file: .python-version
           cache: pip
@@ -296,7 +283,6 @@ jobs:
           hashFiles('manifest.json') != ''
           && vars.TRACEBLOC_ZOO_WEIGHTS_URI != ''
           && vars.ZOO_WEIGHTS_READ_ROLE_ARN != ''
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       # THE BUCKET IS PRIVATE, SO THE FETCH NEEDS CREDENTIALS, and until this
       # step existed the job had none: no AWS step, no AWS env, no secret, and
       # no `id-token` permission. Setting TRACEBLOC_ZOO_WEIGHTS_URI alone would
@@ -311,24 +297,20 @@ jobs:
       # ONLY on `zoo-weights/*` is sufficient — the fetch is `s3 cp` from the
       # store into ./dist, and uploads are not this workflow's job.
       #
-      # WHO GETS CREDENTIALS. The job's own `if:` already keeps every pull
-      # request out. The fork clause below repeats that refusal at the step,
-      # so widening the job's `if:` alone cannot hand a fork credentials; the
-      # real bound is the role's trust policy, which should admit only
+      # WHO GETS CREDENTIALS. The job's own `if:` admits develop alone; the real
+      # bound is the role's trust policy, which should admit only
       # `repo:tracebloc/model-zoo` subjects, and its read-only scope.
       #
       # THE CONDITION IS SPELLED TWICE, in the `if:` and in the fetch step's
-      # ZOO_WEIGHTS_TRUSTED_EVENT, and the shell refuses the one disagreement
-      # that matters: every precondition met but no credential step success is
-      # a red, never a fetch attempted without credentials. The test suite
-      # holds the two spellings equal.
+      # shell, and the shell refuses the one disagreement that matters: every
+      # precondition met but no credential step success is a red, never a fetch
+      # attempted without credentials.
       - name: Assume the zoo-weights read role
         id: zoo-weights-creds
         if: >-
           hashFiles('manifest.json') != ''
           && vars.TRACEBLOC_ZOO_WEIGHTS_URI != ''
           && vars.ZOO_WEIGHTS_READ_ROLE_ARN != ''
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.ZOO_WEIGHTS_READ_ROLE_ARN }}
@@ -350,8 +332,7 @@ jobs:
       # uncommitted file on one laptop, so `-f` selected the no-op branch on
       # every run and printed a reassuring hosting message, which is why the
       # gap survived unnoticed (the arming overclaim). A missing tool, a missing
-      # store URI, a missing read role and an untrusted event are different
-      # problems and each says so.
+      # store URI and a missing read role are different problems and each says so.
       #
       # Still exit 0 in every skip branch: verify_dumps_against_engine_pin.py
       # owns the fail-closed decision, and duplicating that judgement here is
@@ -380,8 +361,6 @@ jobs:
           # resolves to the empty string and selects the matching SKIP below.
           TRACEBLOC_ZOO_WEIGHTS_URI: ${{ vars.TRACEBLOC_ZOO_WEIGHTS_URI }}
           ZOO_WEIGHTS_READ_ROLE_ARN: ${{ vars.ZOO_WEIGHTS_READ_ROLE_ARN }}
-          # `true` / `false`, never empty; anything else is a hard error below.
-          ZOO_WEIGHTS_TRUSTED_EVENT: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           ZOO_WEIGHTS_CREDENTIALS: ${{ steps.zoo-weights-creds.outcome }}
         run: |
           set -euo pipefail
@@ -401,13 +380,6 @@ jobs:
             echo "  hook is committed (the arming overclaim); restore it. The verifier"
             echo "  below will report every declared dump as MISSING."
           else
-            case "${ZOO_WEIGHTS_TRUSTED_EVENT:-}" in
-              true|false) ;;
-              *)
-                echo "::error::ZOO_WEIGHTS_TRUSTED_EVENT is '${ZOO_WEIGHTS_TRUSTED_EVENT:-}', not true/false — cannot tell whether this run may hold credentials, so refusing rather than guessing." >&2
-                exit 1
-                ;;
-            esac
             # Every missing precondition is named, not just the first: an
             # admin reading one SKIP and fixing it should not discover the
             # next one only on the following run.
@@ -427,13 +399,6 @@ jobs:
               echo "  variable to a READ-ONLY role on zoo-weights/* whose OIDC"
               echo "  trust admits this repository."
               missing="${missing:+$missing; }no read role (ZOO_WEIGHTS_READ_ROLE_ARN unset)"
-            fi
-            if [ "$ZOO_WEIGHTS_TRUSTED_EVENT" != "true" ]; then
-              echo "SKIP (fork pull request): this run's code comes from a"
-              echo "  fork, and no AWS credentials are issued to it. The same"
-              echo "  dumps are verified on the push to develop after merge and"
-              echo "  on the weekday schedule."
-              missing="${missing:+$missing; }fork pull request (no credentials issued)"
             fi
             if [ -z "$missing" ]; then
               if [ "${ZOO_WEIGHTS_CREDENTIALS:-}" != "success" ]; then
@@ -513,28 +478,15 @@ jobs:
   #    head's shape is decided by the libraries that build the module tree, so a
   #    derivation under any other stack describes a model nobody runs.
   #
-  #    SCOPE IS DELIBERATE. Each template is BUILT TWICE, so re-deriving all 46
-  #    every PR is ~92 model builds -- slow enough that people would route around
-  #    it. A PR re-derives only the templates it TOUCHES, which is exactly where
-  #    drift is introduced; the scheduled run re-derives everything, which is
-  #    where a drift introduced any other way gets caught. While the workflow
-  #    has no pull_request trigger, every run (push, schedule, dispatch) is the
-  #    full sweep.
+  #    EVERY RUN RE-DERIVES EVERY TEMPLATE, whatever started it.
   seed-contract-drift:
     needs: engine-pin-drift-guard
-    # 60, not 30, and the reason is the full-sweep path rather than the common
-    # one. A PR touching a few templates finishes in minutes; a PR touching the
-    # seed-contract TOOLING re-derives all ~140, and each is BUILT TWICE. That
-    # measured ~30 minutes locally with a warm cache, which is exactly the
-    # budget -- so the sweep this gate exists for would be the run that times
-    # out, and a timeout reads as a broken gate rather than a slow one.
+    # Every template is BUILT TWICE, which measured ~30 minutes locally with a
+    # warm cache; 60 keeps a slow run from reading as a broken gate.
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # `git diff base...HEAD` needs the merge base, not a shallow tip.
-          fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: .python-version
@@ -542,79 +494,10 @@ jobs:
           cache-dependency-path: tools/requirements-engine-pin.txt
       # The drift guard above proved this mirror == the engine's live pin.
       - run: pip install -r tools/requirements-engine-pin.txt
-      - name: Decide which templates to re-derive
-        id: scope
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "reason=full sweep (${{ github.event_name }})" >> "$GITHUB_OUTPUT"
-            echo "only=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base...HEAD")"
-          # A change to the tooling can move EVERY answer, so it forces a full
-          # sweep -- narrowing to touched templates there would be checking the
-          # new tool against the files least likely to expose its bug.
-          #
-          # THE PIN COUNTS AS TOOLING, and missing that was a real hole (Bugbot):
-          # a head's shape is decided by the LIBRARY VERSIONS that build the
-          # module tree, so bumping `requirements-engine-pin.txt` can stale every
-          # prefix while the dumps still strict-load at each template's default.
-          # That PR triggers this workflow via `paths:` but touches no template,
-          # so it would have exited "nothing to re-derive" and gone green on the
-          # one change most able to invalidate the constants. The weekday sweep
-          # would find it eventually; the PR that caused it would not.
-          #
-          # The workflow file is here for the same reason: editing the gate
-          # should re-run the gate in full, not trust it narrowed correctly.
-          if echo "$changed" | grep -qE '^(tools/(derive_seed_excluded|seed_contract|seed_index)\.py|tools/requirements-engine-pin\.txt|\.github/workflows/verify-dumps-engine-pin\.yml)$'; then
-            echo "reason=full sweep (seed-contract tooling or engine pin changed)" >> "$GITHUB_OUTPUT"
-            echo "only=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # `|| true` because grep exits 1 on NO MATCH, and `pipefail` would
-          # turn "this PR touches no template" into a failed job. `-e` on each
-          # path drops templates the PR DELETED -- `--only` on a stem that no
-          # longer exists makes the derivation exit 2.
-          stems=""
-          while IFS= read -r f; do
-            [ -n "$f" ] && [ -e "$f" ] && stems="$stems $(basename "$f" .py)"
-          done <<EOF
-          $(echo "$changed" | grep -E '^model_zoo/[^/]+/pytorch/[^/]+\.py$' || true)
-          EOF
-          # DEDUPE ONLY IF THERE IS SOMETHING TO DEDUPE (Bugbot). Running the
-          # empty string through `tr | sort -u | tr` yields a single SPACE, not
-          # "", so `[ -z "$only" ]` never held and `${only:+--only $only}` still
-          # emitted a bare `--only` -- which made a PR touching no template
-          # re-derive the entire zoo, the exact opposite of this step's purpose.
-          #
-          # My first "proof" of this step printed "${stems## }", which strips the
-          # leading space and so displayed [] for a value that was " ". The test
-          # below asserts the RAW length instead.
-          if [ -n "${stems// /}" ]; then
-            stems="$(echo "$stems" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
-            stems="${stems# }"
-            stems="${stems% }"
-          else
-            stems=""
-          fi
-          echo "reason=changed templates: ${stems:-none}" >> "$GITHUB_OUTPUT"
-          echo "only=$stems" >> "$GITHUB_OUTPUT"
       - name: Re-derive and compare against the declared constants
         run: |
           set -euo pipefail
-          echo "Scope: ${{ steps.scope.outputs.reason }}"
-          only="${{ steps.scope.outputs.only }}"
-          if [ "${{ github.event_name }}" = "pull_request" ] && [ -z "$only" ] \
-             && ! echo "${{ steps.scope.outputs.reason }}" | grep -q '^full sweep'; then
-            echo "No template touched — nothing to re-derive."
-            exit 0
-          fi
-          # $only is a deliberate word-split list of template stems.
-          # shellcheck disable=SC2086
-          python3 tools/derive_seed_excluded.py --zoo . --out seed_derived.json \
-            ${only:+--only $only}
+          python3 tools/derive_seed_excluded.py --zoo . --out seed_derived.json
           python3 tools/seed_contract.py --zoo . check --verdict seed_derived.json
 
   # 4) THE COMPLEMENT DIRECTION, and the manifest's one home. Every other gate
@@ -628,10 +511,10 @@ jobs:
   #    same two rules as `engine-pin-drift-guard`, pinned by
   #    tests/test_dump_manifest_guard.py:
   #
-  #    NOTHING THE PR CONTROLS RUNS HERE. The backend token sits in the
+  #    ONLY THE COMMITTED CHECKERS RUN HERE. The backend token sits in the
   #    runner's step-output files, readable by any code in the job, so the
-  #    checkers are `tools/` at the merge base, extracted outside the checkout.
-  #    The PR's templates are read as data: neither checker imports them.
+  #    checkers are `tools/` as committed at HEAD, extracted outside the
+  #    checkout. The templates are read as data: neither checker imports them.
   #
   #    NOTHING FROM THE MANIFEST LEAVES HERE. Each checker's report names
   #    manifest entries, so it goes to a file on the runner and the log gets
@@ -646,9 +529,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # `git merge-base` needs history, not a shallow tip: it is where the
-          # trusted checkers are extracted from.
-          fetch-depth: 0
           persist-credentials: false
       - name: Mint a backend-read token
         id: backend-token
@@ -676,11 +556,9 @@ jobs:
       #
       # THE VERIFIER RUNS IN ITS NOT-FETCHED MODE: it parses the manifest and
       # resolves every live entry to its template, and loads nothing. Loading
-      # builds the templates, which is running the PR's code, so the
-      # strict-load sweep is `verify-dumps`', on develop's own code.
+      # builds the templates, which is running their code, so the strict-load
+      # sweep is `verify-dumps`', on develop alone.
       - name: Assert the manifest and the templates account for each other
-        env:
-          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           manifest=_backend/tools/offline_weights/manifest.json
@@ -690,11 +568,7 @@ jobs:
             echo "::error::DUMP MANIFEST MISSING — the manifest checkout produced no file"
             exit 1
           fi
-          if [ -n "${BASE_REF:-}" ]; then
-            trusted_rev="$(git merge-base "origin/$BASE_REF" HEAD)"
-          else
-            trusted_rev="$(git rev-parse HEAD)"
-          fi
+          trusted_rev="$(git rev-parse HEAD)"
           work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/dump-manifest.XXXXXX")"
           trusted="$work/checker"
           mkdir -p "$trusted"
