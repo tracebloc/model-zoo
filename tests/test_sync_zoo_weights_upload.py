@@ -55,6 +55,7 @@ def sync(tmp_path):
         )
 
     run.staging = staging
+    run.aws = aws
     run.calls = lambda: log.read_text().splitlines() if log.exists() else []
     return run
 
@@ -83,6 +84,15 @@ def test_nothing_is_sent_when_a_dump_is_missing(sync):
     assert out.returncode == 1
     assert "MISSING  b_net" in out.stdout and "nothing uploaded: 1" in out.stderr
     assert sync.calls() == []
+
+
+def test_a_failed_store_command_stops_the_upload(sync):
+    sync.aws.write_text(sync.aws.read_text() + "exit 1\n")
+    out = sync("upload")
+    assert out.returncode == 1
+    assert "aws command failed (1)" in out.stderr
+    assert "uploaded" not in out.stdout
+    assert len(sync.calls()) == 1, "the upload went on after the first failure"
 
 
 NOT_BARE = ["../x", "/tmp/x", "sub/x", "sub\\x", "..", ".", "", None]
