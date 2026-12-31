@@ -24,7 +24,10 @@ SEED_EXCLUDED_PREFIXES = ("head.",)
 
 framework = "pytorch"
 main_class = "MyModel"
-license = "Apache-2.0"
+# The DINOv3 License (hub license_name "dinov3-license") covers the code and the weights.
+# It is Meta's own: its terms include a copy of it with every redistribution, and no
+# military, nuclear, espionage or weapons use.
+license = "dinov3-license"
 image_size = 224
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
 batch_size = 8
