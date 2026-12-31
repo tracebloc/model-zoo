@@ -80,6 +80,7 @@ SHARD_SECONDS = {
     "tests/test_yolov10_s.py": 75,
     "tests/test_yolo11_s.py": 70,
     "tests/test_yolov8_s.py": 60,
+    "tests/test_template_learns.py": 15,
 }
 _OTHER_SECONDS = 5
 

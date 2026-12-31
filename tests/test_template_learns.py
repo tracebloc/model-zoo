@@ -69,7 +69,7 @@ RATES = {
     "semantic_segmentation": ((1e-3, 1e-4), 300),
     "sentence_pair_classification": ((1e-4, 1e-3), 150),
     "text_classification": ((1e-4, 1e-3), 150),
-    "time_to_event_prediction": ((1e-2, 1e-3), 400),
+    "time_to_event_prediction": ((1e-2, 3e-2), 1000),
     "token_classification": ((1e-4, 1e-3), 150),
 }
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
@@ -82,6 +82,11 @@ OWN_RATES = {
     # An open bug: with the signal kept level from stack to stack it learns in under 30 steps.
     "keypoint_detection/pytorch/shg": ((1e-3,), 60),
     "keypoint_detection/pytorch/shg_heatmap": ((1e-4, 1e-3), 300),
+    # An open bug, tracebloc/model-zoo#914: from some starts one side of the box never learns, and
+    # which ones depends on the machine. So more rates, each with fewer steps.
+    "object_detection/pytorch/fcos": ((1e-4, 5e-5, 2e-4, 1e-3), 150),
+    "object_detection/pytorch/fcos_convnext_small": ((1e-4, 5e-5, 2e-4, 1e-3), 150),
+    "object_detection/pytorch/fcos_swin_t": ((1e-4, 5e-5, 2e-4, 1e-3), 150),
     # No region proposals and no anchors, so it is slow by design: 200 steps with two stages.
     "object_detection/pytorch/sparse_rcnn": ((1e-4,), 400),
     # Its output sigmoid saturates at the detectors' rates.
