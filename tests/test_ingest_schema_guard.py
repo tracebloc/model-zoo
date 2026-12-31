@@ -226,6 +226,13 @@ def test_a_vendored_blob_that_is_not_json_pins_nothing(tmp_path):
     assert "pins no producer release" in _public(proc)
 
 
+def test_the_required_check_runs_whatever_the_guard_did():
+    """Without the condition a red guard would leave this job skipped, and
+    branch protection reads a skipped required check as passed."""
+    keys = dict(re.findall(r"(?m)^    (needs|if): (.*)$", wf.job_block(_text(), GATE_JOB)))
+    assert keys == {"needs": GUARD_JOB, "if": "${{ !cancelled() }}"}
+
+
 def _guard_ref_findings(job_text: str) -> list[str]:
     ref = _with_value(_producer_checkout(job_text), "ref")
     want = f"refs/tags/${{{{ steps.{_pin_step_id()}.outputs.tag }}}}"
