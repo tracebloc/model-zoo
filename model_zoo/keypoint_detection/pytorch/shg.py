@@ -72,7 +72,9 @@ class Hourglass(nn.Module):
                 x = nn.functional.pad(
                     x, (0, skip.size(3) - x.size(3), 0, skip.size(2) - x.size(2))
                 )
-            x = up(x) + skip
+            # Both branches carry the whole signal: a plain sum doubles it at every
+            # level, and eight hourglasses in a row grow it by about 10^5.
+            x = (up(x) + skip) / 2
 
         return x
 
