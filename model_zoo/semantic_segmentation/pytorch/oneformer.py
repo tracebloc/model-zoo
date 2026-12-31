@@ -15,12 +15,13 @@ supplied internally:
   buffer, so `forward(x)` needs nothing but pixels and no tokenizer file
   ships with this template.
 * **dense logits** — the raw (mask_queries, class_queries) outputs are
-  collapsed into per-class pixel logits with the same formula HF's
-  `post_process_semantic_segmentation` uses (see mask2former.py):
+  collapsed into per-class pixel logits as in mask2former.py, which says
+  why the mask logits stay raw where HF's
+  `post_process_semantic_segmentation` takes their sigmoid:
 
       seg_logits = einsum("bqc,bqhw->bchw",
                           softmax(class_logits)[..., :-1],
-                          sigmoid(mask_logits))
+                          mask_logits)
 
   then upsampled to the input resolution.
 
@@ -187,9 +188,10 @@ class _OneFormerSemantic(nn.Module):
         # Drop the "no object" class and collapse queries into per-class
         # pixel logits (same math as mask2former.py).
         class_probs = class_logits.softmax(dim=-1)[..., :-1]  # [B, Q, C]
-        mask_probs = mask_logits.sigmoid()                    # [B, Q, H', W']
-
-        seg_logits = torch.einsum("bqc,bqhw->bchw", class_probs, mask_probs)
+        # Raw mask logits, not their sigmoid: a sum of class probability x sigmoid
+        # never goes below 0, flattens once masks turn negative, and trained from
+        # random weights it stopped with one class never predicted.
+        seg_logits = torch.einsum("bqc,bqhw->bchw", class_probs, mask_logits)
 
         # Upsample to the input spatial size so the per-pixel CE loss against
         # [B, H, W] targets lines up.
