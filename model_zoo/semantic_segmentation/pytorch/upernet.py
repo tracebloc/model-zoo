@@ -25,7 +25,9 @@ SEED_EXCLUDED_PREFIXES = ("auxiliary_head.classifier.", "decode_head.classifier.
 
 framework = "pytorch"
 main_method = "MyModel"
-license = "MIT"
+# From MMSegmentation, whose authors trained and host the weights. The model card, which
+# Hugging Face wrote, says MIT.
+license = "Apache-2.0"
 image_size = 512
 # Sized to train within the smallest client's memory: see tools/template_memory.py.
 batch_size = 2

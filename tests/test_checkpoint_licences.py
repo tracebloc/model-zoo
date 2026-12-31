@@ -18,10 +18,6 @@ import pytest
 
 ZOO = pathlib.Path(__file__).resolve().parents[1] / "model_zoo"
 
-#: Checkpoints whose templates disagree until their licence is confirmed, and the ticket.
-#: Strict: one whose templates agree goes red until its entry is removed.
-UNCONFIRMED = {"nvidia/segformer-b0-finetuned-ade-512-512": "#893"}
-
 #: "config for X", "weights of ``X``" and "config for the vision tower of X".
 _NAMED = re.compile(
     r"\b(?:weights of|config for)\s+(?:the\s+[\w -]+?\s+of\s+)?`*([A-Za-z0-9][\w.-]*(?:/[\w.-]+)?)"
@@ -70,25 +66,20 @@ def _agree(by: dict[str, str | None]) -> bool:
 SHARED = _declared(_sources())
 
 
-def _cases() -> list:
-    return [
-        pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=UNCONFIRMED[name]))
-        if name in UNCONFIRMED
-        else name
-        for name in SHARED
-    ]
-
-
 def test_every_config_names_its_checkpoint() -> None:
     sources = _sources()
     assert sources, "no template with an inlined CONFIG was found"
     unnamed = [path for path, text in sources.items() if not _checkpoints(text)]
     assert not unnamed, f"no checkpoint name found in: {unnamed}"
     assert SHARED, "no two templates name one checkpoint: nothing is compared"
-    assert UNCONFIRMED.keys() <= SHARED.keys(), "UNCONFIRMED names a checkpoint no two templates share"
 
 
-@pytest.mark.parametrize("name", _cases())
+def test_every_config_template_declares_a_licence() -> None:
+    silent = [path for path, text in _sources().items() if not _licence(text)]
+    assert not silent, f"no licence declared for the checkpoint of: {silent}"
+
+
+@pytest.mark.parametrize("name", SHARED)
 def test_one_checkpoint_has_one_licence(name: str) -> None:
     assert _agree(SHARED[name]), f"{name} is declared under more than one licence: {SHARED[name]}"
 

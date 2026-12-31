@@ -4,6 +4,8 @@ import torch.nn as nn
 
 framework = "pytorch"
 main_class = "MyModel"
+# timm's licence: this file builds timm's own code with random weights. Meta's pretrained
+# ConvNeXt V2 weights are CC-BY-NC-4.0, and are not loaded here.
 license = "Apache-2.0"
 image_size = 224
 batch_size = 32
