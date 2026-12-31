@@ -2,61 +2,14 @@ import torch
 import torch.nn as nn
 
 
-def intersection_over_union(boxes_preds, boxes_labels, box_format="midpoint"):
-    """
-    Calculates intersection over union
-
-    Parameters:
-        boxes_preds (tensor): Predictions of Bounding Boxes (BATCH_SIZE, 4)
-        boxes_labels (tensor): Correct labels of Bounding Boxes (BATCH_SIZE, 4)
-        box_format (str): midpoint/corners, if boxes are (x,y,w,h) or (x1,y1,x2,y2) respectively.
-
-    Returns:
-        tensor: Intersection over union for all examples
-    """
-    # boxes_preds shape is (N, 4) where N is the number of bboxes
-    # boxes_labels shape is (n, 4)
-
-    if box_format == "midpoint":
-        box1_x1 = boxes_preds[..., 0:1] - boxes_preds[..., 2:3] / 2
-        box1_y1 = boxes_preds[..., 1:2] - boxes_preds[..., 3:4] / 2
-        box1_x2 = boxes_preds[..., 0:1] + boxes_preds[..., 2:3] / 2
-        box1_y2 = boxes_preds[..., 1:2] + boxes_preds[..., 3:4] / 2
-        box2_x1 = boxes_labels[..., 0:1] - boxes_labels[..., 2:3] / 2
-        box2_y1 = boxes_labels[..., 1:2] - boxes_labels[..., 3:4] / 2
-        box2_x2 = boxes_labels[..., 0:1] + boxes_labels[..., 2:3] / 2
-        box2_y2 = boxes_labels[..., 1:2] + boxes_labels[..., 3:4] / 2
-
-    if box_format == "corners":
-        box1_x1 = boxes_preds[..., 0:1]
-        box1_y1 = boxes_preds[..., 1:2]
-        box1_x2 = boxes_preds[..., 2:3]
-        box1_y2 = boxes_preds[
-            ..., 3:4
-        ]  # Output tensor should be (N, 1). If we only use 3, we go to (N)
-        box2_x1 = boxes_labels[..., 0:1]
-        box2_y1 = boxes_labels[..., 1:2]
-        box2_x2 = boxes_labels[..., 2:3]
-        box2_y2 = boxes_labels[..., 3:4]
-
-    x1 = torch.max(box1_x1, box2_x1)
-    y1 = torch.max(box1_y1, box2_y1)
-    x2 = torch.min(box1_x2, box2_x2)
-    y2 = torch.min(box1_y2, box2_y2)
-
-    # .clamp(0) is for the case when they don't intersect. Since when they don't intersect, one of these will be
-    # negative so that should become 0
-    intersection = (x2 - x1).clamp(0) * (y2 - y1).clamp(0)
-
-    box1_area = abs((box1_x2 - box1_x1) * (box1_y2 - box1_y1))
-    box2_area = abs((box2_x2 - box2_x1) * (box2_y2 - box2_y1))
-
-    return intersection / (box1_area + box2_area - intersection + 1e-6)
-
-
 class Custom_loss(nn.Module):
     """
-    Calculate the loss for yolo (v1) model
+    Calculate the loss for yolo (v1) model.
+
+    The target holds, per cell: one value per class, then box slot 0
+    (objectness, x, y, w, h), then box slot 1, which the platform leaves empty.
+    Slot 0 predicts the object; slot 1's objectness is trained to 0, so the
+    scorer, which reads the slot with the higher objectness, reads slot 0.
     """
 
     def __init__(self):
@@ -68,37 +21,34 @@ class Custom_loss(nn.Module):
         self.lambda_noobj = 0.5
 
     def forward(self, predictions, targets):
-        # Reshape predictions to match expected format
-        predictions = predictions.view(-1, self.S, self.S, self.C + self.B * 5)
+        C = self.C
+        predictions = predictions.view(-1, self.S, self.S, C + self.B * 5)
+        targets = targets.view(-1, self.S, self.S, C + self.B * 5)
 
-        # Split predictions into components
-        pred_boxes = predictions[..., :self.B*5]  # Box coordinates and confidence
-        pred_classes = predictions[..., self.B*5:]  # Class probabilities
-        
-        # Split target into components
-        target_boxes = targets[..., :self.B*5]
-        target_classes = targets[..., self.B*5:]
-        
-        # Calculate box loss
-        box_loss = self.lambda_coord * torch.sum(
-            target_boxes[..., 0] * (
-                torch.sum(torch.square(pred_boxes[..., 0:2] - target_boxes[..., 0:2])) +
-                torch.sum(torch.square(torch.sqrt(pred_boxes[..., 2:4]) - torch.sqrt(target_boxes[..., 2:4])))
-            )
+        obj = targets[..., C]  # 1 in a cell that holds an object
+        pred_conf = predictions[..., C]
+        pred_xy = predictions[..., C + 1 : C + 3]
+        pred_wh = predictions[..., C + 3 : C + 5]
+        target_xy = targets[..., C + 1 : C + 3]
+        target_wh = targets[..., C + 3 : C + 5]
+
+        # Each term is summed over its own cell, then weighted by that cell's obj.
+        xy_err = torch.sum(torch.square(pred_xy - target_xy), dim=-1)
+        # The model ends in a sigmoid; the clamp keeps sqrt's gradient finite.
+        wh_err = torch.sum(
+            torch.square(
+                torch.sqrt(pred_wh.clamp(min=1e-6)) - torch.sqrt(target_wh.clamp(min=0))
+            ),
+            dim=-1,
         )
-        
-        # Calculate confidence loss
-        conf_loss = torch.sum(
-            target_boxes[..., 4] * torch.square(pred_boxes[..., 4] - target_boxes[..., 4]) +
-            self.lambda_noobj * (1 - target_boxes[..., 4]) * torch.square(pred_boxes[..., 4] - target_boxes[..., 4])
+        box_loss = self.lambda_coord * torch.sum(obj * (xy_err + wh_err))
+
+        conf_loss = torch.sum(obj * torch.square(pred_conf - 1.0))
+        noobj_loss = self.lambda_noobj * torch.sum(
+            (1 - obj) * torch.square(pred_conf) + torch.square(predictions[..., C + 5])
         )
-        
-        # Calculate class loss
-        class_loss = torch.sum(
-            target_boxes[..., 0] * torch.sum(torch.square(pred_classes - target_classes))
-        )
-        
-        # Total loss
-        total_loss = box_loss + conf_loss + class_loss
-        
-        return total_loss
+
+        class_err = torch.sum(torch.square(predictions[..., :C] - targets[..., :C]), dim=-1)
+        class_loss = torch.sum(obj * class_err)
+
+        return box_loss + conf_loss + noobj_loss + class_loss
