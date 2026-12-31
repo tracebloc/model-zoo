@@ -53,6 +53,7 @@ jobs:
   # SDK's forecasting Trainable check on every forecasting template the same way.
   # tests/test_template_predictions_stable.py runs its slow templates here too: it
   # needs no SDK, but test-pytorch has no minutes to spare.
+  # tests/test_yolo_folder_losses.py holds the YOLO folder losses to targets the SDK builds.
   sdk-upload:
     timeout-minutes: 45
     runs-on: ubuntu-latest
@@ -76,7 +77,7 @@ jobs:
           MODEL_ZOO_SDK_UPLOAD: "1"
           # Empty: the per-family training rows run in sdk-train, below.
           MODEL_ZOO_SDK_TRAIN_FAMILIES: ""
-        run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py tests/test_forecasting_trainable.py tests/test_template_predictions_stable.py -v
+        run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py tests/test_forecasting_trainable.py tests/test_template_predictions_stable.py tests/test_yolo_folder_losses.py -v
 
   # ── Every template of a category no other test trains, through the SDK ──
   #
