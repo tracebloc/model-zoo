@@ -60,9 +60,22 @@ H11 = {
     f"{CATEGORY}/pytorch/itransformer",
 }
 
-#: Templates pinned to a width on purpose, and the errors that show it. Strict.
+#: Templates pinned to one feature on purpose: each must be refused, at every shape,
+#: with the SDK's error for a forecast per input channel. Strict.
 #: TimesFM is univariate: it returns one forecast per input channel.
-FIXED_WIDTH = {f"{CATEGORY}/pytorch/timesfm": (RuntimeError, AssertionError)}
+FIXED_WIDTH = {f"{CATEGORY}/pytorch/timesfm"}
+
+
+def sdk_refuses_a_forecast_per_channel(shape: str) -> pytest.RaisesExc:
+    """The SDK's refusal of a ``(B, H, N)`` output at ``shape``, message included,
+    so an unrelated ``ValueError`` does not pass for it."""
+    horizon = SHAPES[shape]["forecast_horizon"]
+    channels = SHAPES[shape]["num_feature_points"]
+    return pytest.RaisesExc(
+        ValueError,
+        match=rf"output shape \((\d+), {horizon}, {channels}\) does not match "
+        rf"the expected forecast shape \(\1, {horizon}\)",
+    )
 
 
 def _rows() -> list[dict]:
@@ -78,9 +91,9 @@ def _params() -> list:
     for row in _rows():
         for shape in SHAPES:
             marks = []
-            fixed = FIXED_WIDTH.get(row["id"])
-            if fixed is not None:
-                marks.append(pytest.mark.xfail(raises=fixed, strict=True, reason="FIXED_WIDTH"))
+            if row["id"] in FIXED_WIDTH:
+                refusal = sdk_refuses_a_forecast_per_channel(shape)
+                marks.append(pytest.mark.xfail(raises=refusal, strict=True, reason="FIXED_WIDTH"))
             params.append(pytest.param(row["id"], shape, id=f"{row['id']}@{shape}", marks=marks))
     return params
 
@@ -111,8 +124,8 @@ def load_at(path: pathlib.Path, widths: dict) -> types.ModuleType:
 def trainable_check(path: pathlib.Path, widths: dict) -> None:
     """The SDK's forecasting smoke training on the template rewritten to ``widths``.
 
-    The SDK's MSE broadcasts a wrong shape it is given, so each forward is also
-    held to the ``(B, forecast_horizon)`` tensor the engine trains on.
+    The SDK refuses a wrong number of values and reshapes the rest, so each forward
+    is also held to the exact ``(B, forecast_horizon)`` tensor the engine trains on.
     """
     module = load_at(path, widths)
     entry = getattr(module, "main_class", None) or module.main_method
@@ -145,7 +158,7 @@ def trainable_check(path: pathlib.Path, widths: dict) -> None:
 def test_the_index_lists_the_h11_templates() -> None:
     ids = {r["id"] for r in _rows()}
     assert H11 <= ids, f"the index no longer lists {sorted(H11 - ids)}"
-    assert set(FIXED_WIDTH) <= ids, f"FIXED_WIDTH names {sorted(set(FIXED_WIDTH) - ids)}"
+    assert FIXED_WIDTH <= ids, f"FIXED_WIDTH names {sorted(FIXED_WIDTH - ids)}"
 
 
 @pytest.mark.parametrize(("template", "shape"), _params())
@@ -198,13 +211,14 @@ def test_guard_rejects_a_model_output_object(tmp_path) -> None:
         trainable_check(_broken(tmp_path, "PredictionOutput(out)"), SHAPES["field-test"])
 
 
-def test_guard_rejects_an_output_the_sdk_broadcasts(tmp_path) -> None:
-    # (B, 1, N) at horizon 1: the SDK's MSE broadcasts it, the engine refuses it.
-    with pytest.raises(AssertionError, match=r"returns torch.Size\(\[\d+, 1, 3\]\); the engine trains on"):
-        trainable_check(_broken(tmp_path, "out"), SHAPES["horizon-1"])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_guard_rejects_a_forecast_per_input_channel(tmp_path, shape: str) -> None:
+    # TFT and iTransformer before model-zoo#719: (B, H, N).
+    with sdk_refuses_a_forecast_per_channel(shape):
+        trainable_check(_broken(tmp_path, "out"), SHAPES[shape])
 
 
-def test_guard_rejects_a_forecast_per_input_channel(tmp_path) -> None:
-    # TFT and iTransformer before model-zoo#719: (B, H, N), the field test's error.
-    with pytest.raises(RuntimeError, match=r"tensor a \(3\) must match the size of tensor b \(24\)"):
-        trainable_check(_broken(tmp_path, "out"), SHAPES["field-test"])
+def test_guard_rejects_an_output_the_sdk_reshapes(tmp_path) -> None:
+    # (B, H, 1): the right number of values, so the SDK reshapes it and trains.
+    with pytest.raises(AssertionError, match=r"returns torch.Size\(\[\d+, 24, 1\]\); the engine trains on"):
+        trainable_check(_broken(tmp_path, "out.mean(-1, keepdim=True)"), SHAPES["field-test"])
