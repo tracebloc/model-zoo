@@ -1,5 +1,5 @@
 """Templates survive a few train steps: one per PyTorch category, and every
-scikit-learn and scikit-survival template fits.
+scikit-learn, scikit-survival and lifelines template fits.
 
 ``test_model_contract.py`` proves a template constructs; constructing is not
 training. A template whose forward pass detaches its head, emits the wrong
@@ -17,9 +17,10 @@ at 64px rather than its declared size. Object detection has its own file,
 ``test_od_torchvision_family_train_step.py``.
 
 The estimator half is derived from ``model_zoo/index.v1.json``: every
-``sklearn`` and ``scikit_survival`` row fits a tiny planted table and must learn
-it, then score a row the same alone, in the table and after a pickle round trip, so
-a new estimator template is covered the day it is indexed. The two
+``sklearn``, ``scikit_survival`` and ``lifelines`` row fits a tiny planted table and
+must learn it, so a new estimator template is covered the day it is indexed. It must
+also score a row the same alone, in the table and after a pickle round trip; for
+lifelines, ``test_lifelines_any_width.py`` holds that. The two
 stability-selection templates are left to ``test_stability_selection.py``,
 which fits them against planted features of its own (``FIT_ELSEWHERE``).
 """
@@ -146,6 +147,8 @@ def _estimator_rows(framework: str, category: str) -> list[str]:
 SKLEARN_CASES = _estimator_rows("sklearn", "tabular_classification")
 SKLEARN_REGRESSION_CASES = _estimator_rows("sklearn", "tabular_regression")
 SURVIVAL_CASES = _estimator_rows("scikit_survival", "time_to_event_prediction")
+LIFELINES_CASES = _estimator_rows("lifelines", "time_to_event_prediction")
+ESTIMATOR_CASES = [*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES, *LIFELINES_CASES]
 
 #: Templates that cannot fit, or fit and learn nothing: each with its bug and
 #: the error that shows it. Strict: one that starts passing goes red until its entry
@@ -261,16 +264,15 @@ def test_cases_name_one_template_per_category() -> None:
 def test_the_index_lists_every_estimator_family() -> None:
     """An empty derivation would parametrize nothing and pass; and an entry of
     ``FIT_ELSEWHERE`` must still name an indexed template its file fits."""
-    assert SKLEARN_CASES and SKLEARN_REGRESSION_CASES and SURVIVAL_CASES
-    unknown = set(CANNOT_FIT) - {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
+    assert SKLEARN_CASES and SKLEARN_REGRESSION_CASES and SURVIVAL_CASES and LIFELINES_CASES
+    unknown = set(CANNOT_FIT) - set(ESTIMATOR_CASES)
     assert not unknown, f"CANNOT_FIT names templates no case fits: {sorted(unknown)}"
     rows = json.loads(INDEX.read_text(encoding="utf-8"))["templates"]
-    cased = {*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES}
     left_out = [
         r["id"]
         for r in rows
-        if r["framework"] in ("sklearn", "scikit_survival")
-        and r["upload"] not in cased
+        if r["framework"] in ("sklearn", "scikit_survival", "lifelines")
+        and r["upload"] not in ESTIMATOR_CASES
         and r["id"] not in FIT_ELSEWHERE
     ]
     assert not left_out, f"no case fits these templates: {left_out}"
@@ -371,13 +373,25 @@ def test_sklearn_regression_template_fits(rel: str) -> None:
     _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
 
 
+def _planted_survival_table(features: int):
+    """120 rows as (x, time, event): the higher the first feature, the sooner the event.
+    A quarter of the rows are censored."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(120, features))
+    time = rng.exponential(scale=np.exp(-1.5 * x[:, 0])) + 0.01
+    event = rng.random(len(x)) >= 0.25
+    return x, time, event
+
+
 @pytest.mark.parametrize("rel", _cases(SURVIVAL_CASES))
 def test_survival_template_fits(rel: str) -> None:
     """A fit on a tiny time-to-event table with one planted risk feature must rank by it.
 
     Rows with a higher first feature fail sooner; a fitted model's risk scores
     must order the rows that way (Harrell's concordance of 0.7 or more, against
-    0.5 for a model that learned nothing). A quarter of the rows are censored.
+    0.5 for a model that learned nothing).
     """
     pytest.importorskip("sksurv", reason="scikit-survival not installed in this CI job")
     _skip_unless_selected("scikit_survival")
@@ -386,10 +400,7 @@ def test_survival_template_fits(rel: str) -> None:
     from sksurv.util import Surv
 
     module = _load(ZOO / rel)
-    rng = np.random.default_rng(0)
-    x = rng.normal(size=(120, module.num_feature_points))
-    time = rng.exponential(scale=np.exp(-1.5 * x[:, 0])) + 0.01
-    event = rng.random(len(x)) >= 0.25
+    x, time, event = _planted_survival_table(module.num_feature_points)
     y = Surv.from_arrays(event=event, time=time)
 
     model = _build(module).fit(x, y)
@@ -398,6 +409,32 @@ def test_survival_template_fits(rel: str) -> None:
     cindex = concordance_index_censored(event, time, risk)[0]
     assert cindex >= 0.7, f"{rel}: concordance {cindex:.2f} on a planted risk feature"
     _assert_predictions_stable(model, x, lambda m, rows: m.predict(rows), rel)
+
+
+@pytest.mark.parametrize("rel", _cases(LIFELINES_CASES))
+def test_lifelines_template_fits(rel: str) -> None:
+    """The planted table and the bar of ``test_survival_template_fits``, for lifelines.
+
+    A lifelines model predicts how long a row survives, so the concordance is taken
+    between the predicted and the planted times: longer predicted, later event.
+    """
+    pytest.importorskip("lifelines", reason="lifelines not installed in this CI job")
+    _skip_unless_selected("lifelines")
+    import numpy as np
+    import pandas as pd
+    from lifelines.utils import concordance_index
+
+    module = _load(ZOO / rel)
+    x, time, event = _planted_survival_table(module.num_feature_points)
+    covariates = pd.DataFrame(x, columns=[f"x{i}" for i in range(x.shape[1])])
+    frame = covariates.assign(time=time, event=event)
+
+    model = _build(module)
+    model.fit(frame, duration_col="time", event_col="event")
+    survival = np.asarray(model.predict_expectation(covariates), dtype=float).ravel()
+    assert survival.shape == (len(x),) and np.isfinite(survival).all(), rel
+    cindex = concordance_index(time, survival, event)
+    assert cindex >= 0.7, f"{rel}: concordance {cindex:.2f} on a planted risk feature"
 
 
 def test_guard_rejects_a_step_that_moves_nothing() -> None:
@@ -534,3 +571,27 @@ def test_guard_rejects_a_survival_model_that_ranks_nothing(monkeypatch) -> None:
     monkeypatch.setitem(globals(), "_load", constant)
     with pytest.raises(AssertionError, match="concordance"):
         test_survival_template_fits("time_to_event_prediction/scikit_survival/cox_ph.py")
+
+
+@pytest.mark.parametrize("rel", LIFELINES_CASES)
+def test_guard_rejects_a_lifelines_model_that_ranks_nothing(rel: str, monkeypatch) -> None:
+    """The lifelines bar, shown going red: one survival time for every row."""
+    pytest.importorskip("lifelines", reason="lifelines not installed in this CI job")
+    import numpy as np
+
+    fitter = type(_build(_load(ZOO / rel)))
+
+    class Constant(fitter):
+        def predict_expectation(self, x):
+            return np.ones(len(x))
+
+    real_load = _load
+
+    def constant(path):
+        module = real_load(path)
+        module.MyModel = Constant
+        return module
+
+    monkeypatch.setitem(globals(), "_load", constant)
+    with pytest.raises(AssertionError, match="concordance 0.50"):
+        test_lifelines_template_fits(rel)
