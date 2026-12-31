@@ -45,10 +45,9 @@ rows:
   - tests/test_seed_index_rows.py
   - tests/test_check_dump_coverage_rows.py
   - tests/test_verify_backbone_seeds_rows.py
+  - tests/test_od_acceptance_sweep_rows.py
 exempt:
   - path: tools/derive_seed_excluded.py
-    ticket: tracebloc/model-zoo#862
-  - path: tools/od_acceptance_sweep.py
     ticket: tracebloc/model-zoo#862
   - path: tools/prep_offline_weights.py
     ticket: tracebloc/model-zoo#862
