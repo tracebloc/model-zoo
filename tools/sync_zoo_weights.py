@@ -104,12 +104,33 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def _is_bare_name(name) -> bool:
+    """One path component: what the staging and store layouts are built from."""
+    return (
+        isinstance(name, str)
+        and name not in ("", ".", "..")
+        and not any(sep in name for sep in "/\\")
+    )
+
+
 def _load_manifest(staging: str) -> dict:
+    """The manifest; exits if an entry's name or ``file`` is not a bare name.
+
+    Every command that reads the manifest reads it here, so no path or store
+    key is built from a name that was not checked.
+    """
     mpath = os.path.join(staging, "manifest.json")
     if not os.path.exists(mpath):
         sys.exit(f"no manifest at {mpath} — run `manifest` first")
     with open(mpath) as fh:
-        return json.load(fh)
+        manifest = json.load(fh)
+    for tpl, meta in (manifest.get("entries") or {}).items():
+        if not _is_bare_name(tpl):
+            sys.exit(f"manifest entry {tpl!r}: the template name is not a bare name")
+        # A retired entry may record no file; one that is recorded is checked.
+        if isinstance(meta, dict) and "file" in meta and not _is_bare_name(meta["file"]):
+            sys.exit(f"manifest entry {tpl!r}: file {meta['file']!r} is not a bare name")
+    return manifest
 
 
 def _aws(*args: str) -> None:
