@@ -16,7 +16,13 @@ import re
 
 import pytest
 
-ZOO = pathlib.Path(__file__).resolve().parents[1] / "model_zoo"
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ZOO = ROOT / "model_zoo"
+ARCHIVE = ROOT / "archive"
+
+#: The licences whose authors do not allow commercial use of the weights, as ``license``
+#: spells them. A template that declares one belongs in ``archive/``.
+NON_COMMERCIAL = {"CC-BY-NC-4.0", "NVIDIA-Source-Code-License-for-SegFormer", "apple-amlr"}
 
 #: "config for X", "weights of ``X``" and "config for the vision tower of X".
 _NAMED = re.compile(
@@ -82,6 +88,17 @@ def test_every_config_template_declares_a_licence() -> None:
 @pytest.mark.parametrize("name", SHARED)
 def test_one_checkpoint_has_one_licence(name: str) -> None:
     assert _agree(SHARED[name]), f"{name} is declared under more than one licence: {SHARED[name]}"
+
+
+def test_no_offered_template_has_weights_barred_from_commercial_use() -> None:
+    texts = {str(p.relative_to(ZOO)): p.read_text(encoding="utf-8") for p in ZOO.rglob("*.py")}
+    barred = {path: lic for path, text in texts.items() if (lic := _licence(text)) in NON_COMMERCIAL}
+    assert not barred, f"move to archive/, their weights bar commercial use: {barred}"
+
+
+def test_every_barred_licence_is_one_an_archived_template_declares() -> None:
+    archived = {_licence(p.read_text(encoding="utf-8")) for p in ARCHIVE.rglob("*.py")}
+    assert NON_COMMERCIAL <= archived, f"misspelt or unused: {NON_COMMERCIAL - archived}"
 
 
 def test_two_licences_for_one_checkpoint_are_found() -> None:

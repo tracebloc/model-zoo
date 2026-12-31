@@ -86,8 +86,7 @@ OWN_RATES = {
     "object_detection/pytorch/sparse_rcnn": ((1e-4,), 400),
     # Its output sigmoid saturates at the detectors' rates.
     "object_detection/pytorch/yolo_v1/model": ((1e-5,), 150),
-    # Slow steps, and an open bug: without the sigmoid it names they learn in 6 and 16 steps.
-    "semantic_segmentation/pytorch/mask2former": ((1e-4,), 40),
+    # Slow steps, and an open bug: without the sigmoid it names it learns in 16 steps.
     "semantic_segmentation/pytorch/oneformer": ((1e-4,), 40),
 }
 #: Model types that return a dict of losses in training and boxes in evaluation.
@@ -117,7 +116,6 @@ DETECTOR_EVERY = 5
 NOT_LEARNING = {
     "image_classification/pytorch/squeezenet": "tracebloc/model-zoo#887",
     "keypoint_detection/pytorch/shg": "tracebloc/model-zoo#899",
-    "semantic_segmentation/pytorch/mask2former": "tracebloc/model-zoo#891",
     "semantic_segmentation/pytorch/oneformer": "tracebloc/model-zoo#891",
 }
 

@@ -60,8 +60,8 @@ peft==0.19.1
 # scipy: likewise never imported by this repo, and load-bearing all the same.
 # transformers' Mask2FormerLoss and OneFormerLoss call
 # requires_backends(self, ["scipy"]) at CONSTRUCTION, and the instantiation test
-# builds semantic_segmentation/pytorch/mask2former.py and oneformer.py in this
-# job -- without it both raise ImportError (measured under transformers 5.10.1).
+# builds semantic_segmentation/pytorch/oneformer.py in this
+# job -- without it that raises ImportError (measured under transformers 5.10.1).
 # Deliberately unpinned: the engine never names scipy, it arrives there
 # transitively via scikit-learn, and the drift guard refuses any exact pin the
 # engine does not carry. A grep for `import scipy` finding nothing is not

@@ -79,26 +79,26 @@ def test_the_real_zoo_resolves_every_dump_name(zoo):
 
 
 def test_row_a_dump_with_no_template_is_named(zoo):
-    assert_resolves(zoo, "segformer", "semantic_segmentation", "segformer")
-    template(zoo, "semantic_segmentation", "segformer").unlink()
-    assert not template(zoo, "semantic_segmentation", "segformer").exists()
-    assert_refused(zoo, "segformer", "segformer: no template named segformer.py in the zoo")
+    assert_resolves(zoo, "upernet", "semantic_segmentation", "upernet")
+    template(zoo, "semantic_segmentation", "upernet").unlink()
+    assert not template(zoo, "semantic_segmentation", "upernet").exists()
+    assert_refused(zoo, "upernet", "upernet: no template named upernet.py in the zoo")
 
 
 def test_row_a_stem_two_categories_share_is_refused_not_picked(zoo):
-    assert_resolves(zoo, "segformer", "semantic_segmentation", "segformer")
-    twin = template(zoo, "image_classification", "segformer")
-    shutil.copy(template(zoo, "semantic_segmentation", "segformer"), twin)
+    assert_resolves(zoo, "upernet", "semantic_segmentation", "upernet")
+    twin = template(zoo, "image_classification", "upernet")
+    shutil.copy(template(zoo, "semantic_segmentation", "upernet"), twin)
     assert twin.is_file()
     assert_refused(
         zoo,
-        "segformer",
-        "segformer: segformer.py exists in ['image_classification', 'semantic_segmentation'] "
+        "upernet",
+        "upernet: upernet.py exists in ['image_classification', 'semantic_segmentation'] "
         "and the dump directory names no category. Add a DUMP_DIR_CATEGORY_PREFIXES entry",
     )
     # What the dump records about itself settles it.
     assert_resolves(
-        zoo, "segformer", "image_classification", "segformer", recorded="image_classification"
+        zoo, "upernet", "image_classification", "upernet", recorded="image_classification"
     )
 
 
@@ -142,18 +142,18 @@ def test_row_a_recorded_category_that_contradicts_the_name_is_refused(zoo):
 @pytest.mark.parametrize("recorded", ["", 3], ids=["empty", "number"])
 def test_row_a_recorded_category_that_is_no_name_is_refused(zoo, recorded):
     good = "semantic_segmentation"
-    assert_resolves(zoo, "segformer", good, "segformer", recorded=good)
+    assert_resolves(zoo, "upernet", good, "upernet", recorded=good)
     assert_refused(
         zoo,
-        "segformer",
-        f"segformer: records category {recorded!r}, which is not a category name",
+        "upernet",
+        f"upernet: records category {recorded!r}, which is not a category name",
         recorded=recorded,
     )
 
 
 def test_row_a_declaration_turned_into_a_comment_declares_nothing(zoo):
     """``read_prefixes`` decides which keys a seed leaves out."""
-    path = template(zoo, "semantic_segmentation", "segformer")
+    path = template(zoo, "semantic_segmentation", "upernet")
     prefixes = tool.read_prefixes(path)
     assert prefixes and all(isinstance(p, str) for p in prefixes)
     text = path.read_text(encoding="utf-8")
@@ -164,7 +164,7 @@ def test_row_a_declaration_turned_into_a_comment_declares_nothing(zoo):
 
 
 def test_row_a_template_too_big_for_ci_is_read_from_the_contract_test(zoo):
-    entry = "semantic_segmentation/pytorch/segformer.py"
+    entry = "semantic_segmentation/pytorch/upernet.py"
     path = zoo / CONTRACT
     text = path.read_text(encoding="utf-8")
     (listed,) = [

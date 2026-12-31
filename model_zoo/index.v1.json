@@ -74,18 +74,6 @@
       "averageable": true
     },
     {
-      "id": "image_classification/pytorch/aimv2",
-      "upload": "image_classification/pytorch/aimv2.py",
-      "category": "image_classification",
-      "framework": "pytorch",
-      "model_type": null,
-      "label": "AIMv2",
-      "batch": 16,
-      "forecast_window": null,
-      "params": 309199874,
-      "averageable": true
-    },
-    {
       "id": "image_classification/pytorch/convnext_v2",
       "upload": "image_classification/pytorch/convnext_v2.py",
       "category": "image_classification",
@@ -131,18 +119,6 @@
       "batch": 32,
       "forecast_window": null,
       "params": 8450626,
-      "averageable": true
-    },
-    {
-      "id": "image_classification/pytorch/hiera",
-      "upload": "image_classification/pytorch/hiera.py",
-      "category": "image_classification",
-      "framework": "pytorch",
-      "model_type": null,
-      "label": "Hiera",
-      "batch": 32,
-      "forecast_window": null,
-      "params": 27142754,
       "averageable": true
     },
     {
@@ -503,18 +479,6 @@
       "batch": 3,
       "forecast_window": null,
       "params": 7949728,
-      "averageable": true
-    },
-    {
-      "id": "keypoint_detection/pytorch/sapiens",
-      "upload": "keypoint_detection/pytorch/sapiens.py",
-      "category": "keypoint_detection",
-      "framework": "pytorch",
-      "model_type": "direct",
-      "label": "ViT-MAE Base (pose)",
-      "batch": 2,
-      "forecast_window": null,
-      "params": 85883955,
       "averageable": true
     },
     {
@@ -1154,18 +1118,6 @@
       "averageable": true
     },
     {
-      "id": "semantic_segmentation/pytorch/mask2former",
-      "upload": "semantic_segmentation/pytorch/mask2former.py",
-      "category": "semantic_segmentation",
-      "framework": "pytorch",
-      "model_type": null,
-      "label": "Mask2Former",
-      "batch": 4,
-      "forecast_window": null,
-      "params": 47403133,
-      "averageable": true
-    },
-    {
       "id": "semantic_segmentation/pytorch/oneformer",
       "upload": "semantic_segmentation/pytorch/oneformer.py",
       "category": "semantic_segmentation",
@@ -1187,18 +1139,6 @@
       "batch": 1,
       "forecast_window": null,
       "params": 27220674,
-      "averageable": true
-    },
-    {
-      "id": "semantic_segmentation/pytorch/segformer",
-      "upload": "semantic_segmentation/pytorch/segformer.py",
-      "category": "semantic_segmentation",
-      "framework": "pytorch",
-      "model_type": null,
-      "label": "SegFormer",
-      "batch": 8,
-      "forecast_window": null,
-      "params": 3714658,
       "averageable": true
     },
     {
