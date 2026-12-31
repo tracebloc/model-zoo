@@ -282,9 +282,11 @@ LABEL_WORDS = {
 
 #: Whole names the word rule gets wrong: a stem that had to drop a "." to be a
 #: module name, or one that claims more than the model is. The stem stays, because
-#: runs and weight files look a template up by it.
+#: runs and weight files look a template up by it. A key is a template's name, or its
+#: id where another task has a template of the same name.
 LABEL_NAMES = {
     "hrnet_heatmap": "HRNet Heatmap small",
+    "keypoint_detection/pytorch/hrnet": "HRNet small",
     "lenet": "LeNet style CNN",
     "qwen2_5_0_5b": "Qwen2.5 0.5B",
     "sapiens": "ViT-MAE Base (pose)",
@@ -332,11 +334,17 @@ def distinct_labels(rows: list[dict]) -> None:
         seen[key] = row["id"]
 
 
-def label_for(name: str) -> str:
+def written_name(name: str, id_: str = "") -> str | None:
+    """The hand-written name of the template called ``name``, or None. Its id is
+    looked up first."""
+    return LABEL_NAMES.get(id_) or LABEL_NAMES.get(name)
+
+
+def label_for(name: str, id_: str = "") -> str:
     """``resnet_18`` -> ``ResNet 18``; ``faster_rcnn_mobilenet_320`` ->
     ``Faster R-CNN MobileNet 320``."""
-    if name in LABEL_NAMES:
-        return LABEL_NAMES[name]
+    if written := written_name(name, id_):
+        return written
     words = []
     for word in name.split("_"):
         if not word:
@@ -471,7 +479,7 @@ def static_row(path: pathlib.Path, consts: dict) -> dict:
         "category": consts["category"],
         "framework": framework,
         "model_type": model_type,
-        "label": label_for(template_name(rel)),
+        "label": label_for(template_name(rel), template_id(path)),
         "batch": batch,
         "forecast_window": forecast_window(rel, consts),
     }

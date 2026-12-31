@@ -10,9 +10,12 @@ source the registry adds cannot go unread there.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
+import urllib.request
+from urllib.parse import urlsplit
 
 import contract_copies_fixtures as fx
 import pytest
@@ -250,6 +253,85 @@ def test_write_takes_a_producer_branch_over_the_network_only(argv):
     assert tool.run(argv) == 2
 
 
+# ── reading the producer ───────────────────────────────────────────────────
+
+
+class _Producer:
+    """The GitHub API as the tool reads it: ``sha`` for every ref, and the
+    sources of ``trees`` at every commit. Records each path it is asked for,
+    and each ref it is asked to resolve or read."""
+
+    def __init__(self, trees, sha="a" * 40):
+        self.trees, self.sha, self.asked = trees, sha, []
+        self.resolved, self.read_at = set(), set()
+
+    def open(self, request, timeout):
+        url = urlsplit(request.full_url)
+        path = url.path
+        self.asked.append(path)
+        _, repos, owner, repo, kind, rest = path.split("/", 5)
+        assert (repos, owner) == ("repos", tool.OWNER), path
+        if kind == "commits":
+            self.resolved.add(rest)
+            return io.BytesIO(self.sha.encode())
+        assert kind == "contents", path
+        self.read_at.add(url.query)
+        return io.BytesIO((self.trees[repo] / rest).read_bytes())
+
+
+@pytest.fixture
+def producer(monkeypatch, tmp_path):
+    """A synthetic producer answering over HTTP, and copies pinned to it."""
+    served = _Producer(fx.producer_tree(tmp_path / "p"))
+    served.copies = fx.rendered_copies(tool, served.trees, tmp_path / "c")
+    monkeypatch.setattr(tool, "_token", lambda: None)
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: served)
+    return served
+
+
+@pytest.mark.parametrize("ref", [[], ["--ref", "develop"]], ids=["pinned", "branch"])
+def test_copies_agree_with_the_producer_read_over_http(producer, ref):
+    assert tool.run(["--copies", str(producer.copies), *ref]) == 0
+    read = {p.split("/", 5)[5] for p in producer.asked if "/contents/" in p}
+    assert read == {p for c in tool.COPIES for p in c.paths}
+    # ``rendered_copies`` pins this commit; every source is read at the id it resolves to.
+    assert producer.resolved == ({"develop"} if ref else {"0" * 40})
+    assert producer.read_at == {f"ref={producer.sha}"}
+
+
+@pytest.mark.parametrize("ref", [[], ["--ref", "develop"]], ids=["pinned", "branch"])
+@pytest.mark.parametrize("sha", ["", "a" * 7, "a" * 39, "a" * 41, "g" * 40], ids=["empty", "short", "39", "41", "not-hex"])
+def test_a_ref_that_resolves_to_no_full_commit_id_is_a_refusal(producer, capsys, sha, ref):
+    producer.sha = sha
+    assert tool.run(["--copies", str(producer.copies), *ref]) == 2
+    assert "did not resolve to a commit" in capsys.readouterr().err
+    assert not [p for p in producer.asked if "/contents/" in p], "a source was read at that id"
+
+
+@pytest.mark.parametrize("copy", tool.COPIES, ids=lambda c: c.file)
+def test_a_source_that_is_a_symlink_is_a_refusal(copy, tmp_path, capsys):
+    """The link leads to the very same bytes, so only its being a link differs."""
+    trees = fx.producer_tree(tmp_path / "p")
+    copies = fx.rendered_copies(tool, trees, tmp_path / "c")
+    argv = ["--copies", str(copies), "--only", copy.file, *fx.tree_args(trees)]
+    assert tool.run(argv) == 0
+    source = trees[copy.repo] / copy.paths[-1]
+    source.symlink_to(source.rename(tmp_path / "elsewhere"))
+    assert source.is_file()
+    assert tool.run(argv) == 2
+    assert f"{copy.repo}:{copy.paths[-1]} is not a file in the checkout" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("copy, path", [(c, p) for c in tool.COPIES for p in c.paths], ids=lambda v: getattr(v, "file", v))
+def test_a_source_that_is_not_the_blob_the_copy_pins_is_drift(producer, capsys, copy, path):
+    """One newline more: the contract fields still agree, and only the blob differs."""
+    source = producer.trees[copy.repo] / path
+    source.write_bytes(source.read_bytes() + b"\n")
+    assert tool.run(["--copies", str(producer.copies), "--only", copy.file]) == 1
+    err = capsys.readouterr().err.splitlines()
+    assert err == [f"DRIFT: {copy.file}: {path} at the pinned commit is not the blob it pins"]
+
+
 # ── where the checks run ───────────────────────────────────────────────────
 
 
@@ -285,6 +367,43 @@ def test_the_drift_run_checks_out_every_source_of_every_copy(repo):
     assert f"--tree {repo}=_producer/{repo}" in _drift()
     token = next(s for s in wf.steps(wf.job_block(_drift(), "drift")) if "create-github-app-token" in s)
     assert f"            {repo}\n" in token, f"the token cannot read {repo}"
+
+
+def _step_heads(job: str) -> list[str]:
+    """The first line of each step, as written but for an action's pinned version."""
+    lines = wf.strip_comments(job).splitlines()
+    assert lines.count("    steps:") == 1, "expected one block-form `steps:`"
+    heads = []
+    for line in lines[lines.index("    steps:") + 1 :]:
+        if re.match(r" {0,4}\S", line):
+            break
+        if re.match(r" {6}\S", line):
+            heads.append(re.sub(r"@[0-9a-f]{40}.*", "", line.strip()))
+    return heads
+
+
+DRIFT_STEPS = [
+    "- uses: actions/checkout",
+    "- name: Mint a producer-read token",
+    "- name: Check out the backend's sources",
+    "- name: Check out the engine's sources",
+    "- name: Check out the SDK's sources",
+    "- name: Assert this branch's copies match the producer's branch",
+]
+
+
+def test_the_drift_check_runs_isolated_and_no_other_step_runs():
+    """``-I`` keeps the environment and the current folder off the import path."""
+    job = wf.job_block(_drift(), "drift")
+    assert _step_heads(job) == DRIFT_STEPS
+    assert wf.untrusted_runs(job) == ["python3 -I tools/contract_copies.py --copies"]
+
+
+@pytest.mark.parametrize("head", ["- run: bash x.sh", "- run: node x.js", "- name: Extra", "- uses: ./local", "-"])
+def test_a_step_added_to_the_drift_job_is_seen(head):
+    job = wf.job_block(_drift(), "drift")
+    added = wf.mutate(job, "    steps:\n", f"    steps:\n      {head}\n        shell: bash\n")
+    assert _step_heads(added) == [head, *DRIFT_STEPS]
 
 
 def test_the_drift_log_never_asks_for_producer_values():

@@ -37,21 +37,30 @@ jobs:
       # ruff==0.16.0, this step installs it, and `make setup` installs the same
       # file.
       - run: make lint
-      # The Makefile's own behaviour tests (guard-toolchain, in throwaway repos).
+      # The Makefile's own behaviour tests (in a throwaway repo, with the ruff above).
       # Kept out of `make check` so a local quirk cannot block a push; run here so
       # they still run on every pull request.
       - run: make test-hooks
 
   # `pytest tests/` deselects the mutation rows (tests/mutation_selection.py), so
-  # these three jobs run each guard's behaviour tests and not its rows. The rows
+  # these jobs run each guard's behaviour tests and not its rows. The rows
   # run weekly, through `make mutation-nightly` in mutation-nightly.yml.
+  #
+  # test-pytorch is split in shards so that none passes half of its limit. Which file
+  # runs where is worked out by `--shard` in tests/conftest.py; to add a shard, add the
+  # next number to the matrix. tests/test_ci_shards.py holds both.
   test-pytorch:
+    name: test-pytorch (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     timeout-minutes: 30
     runs-on: ubuntu-latest
     # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
     env:
       PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.test-pytorch
+      COVERAGE_FILE: .coverage.test-pytorch-${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -60,12 +69,12 @@ jobs:
           cache: pip
           cache-dependency-path: .github/requirements/pytorch.txt
       - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
-      - run: pytest tests/ -v
-      - name: Keep this job's coverage data for the coverage job
+      - run: pytest tests/ -v --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Keep this shard's coverage data for the coverage job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-test-pytorch
-          path: .coverage.test-pytorch
+          name: coverage-test-pytorch-${{ matrix.shard }}
+          path: .coverage.test-pytorch-${{ matrix.shard }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -133,7 +142,7 @@ jobs:
   # is a collection error, not a skip. tests/test_forecasting_trainable.py runs the
   # SDK's forecasting Trainable check on every forecasting template the same way.
   # tests/test_template_predictions_stable.py runs its slow templates here too: it
-  # needs no SDK, but test-pytorch has no minutes to spare.
+  # needs no SDK, but no other job sets MODEL_ZOO_SDK_UPLOAD, which selects them.
   # tests/test_yolo_folder_losses.py holds the YOLO folder losses to targets the SDK builds.
   sdk-upload:
     timeout-minutes: 45
@@ -177,7 +186,7 @@ jobs:
   # tests/test_sdk_upload_from_clone.py's test_the_sdk_trains_every_template_of_its_family:
   # the pinned SDK's whole local upload check, so a training step through the
   # platform's own task handler, on every template of its TRAIN_FAMILIES. One shard
-  # per family, so no shard outlasts test-pytorch; sdk-upload above keeps the
+  # per family, so none comes near its limit; sdk-upload above keeps the
   # folder templates and the smallest template of each category.
   sdk-train:
     name: sdk-train (${{ matrix.family }})

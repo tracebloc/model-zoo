@@ -120,8 +120,9 @@ setup:
 	@echo "==> setup: lint + $(FRAMEWORK) requirements installed; run 'make check'"
 	@$(MAKE) --no-print-directory install-hooks
 
-# test-hooks: run the Makefile's own behaviour tests (guard-toolchain) on demand;
-# the installer and its hook are the generated snippet's, tested where it lives.
+# test-hooks: run the behaviour tests of this Makefile's own targets on demand; needs
+# the ruff `make setup` installs. The pre-push installer and its hook are the generated
+# snippet's, tested where it lives.
 # Not a `check` dependency: it runs real `make` in throwaway repos, so an
 # environment quirk (old git, noexec /tmp) could block a local push. CI runs it
 # in the ruff job. Run it directly with `make test-hooks`.
@@ -153,11 +154,13 @@ test:
 # mutation-nightly: every mutation row and nothing else, and non-zero on any
 # failure: the entry .github/workflows/mutation-nightly.yml runs weekly. The rows
 # files come from .github/mutation-coverage.yml through tests/mutation_selection.py,
-# which also picks the rows inside them; they import only the stdlib and pytest.
+# which also picks the rows inside them. The venv gets the pinned PyTorch set: some rows
+# build small models, and fail without it.
 .PHONY: mutation-nightly
 mutation-nightly:
 	[ -x "$(MUTATION_VENV)/bin/python" ] || $(PYTHON) -m venv "$(MUTATION_VENV)"
-	"$(MUTATION_VENV)/bin/python" -m pip install --quiet --disable-pip-version-check -r .github/requirements/test.txt
+	"$(MUTATION_VENV)/bin/python" -m pip install --quiet --disable-pip-version-check \
+	  -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
 	files="$$($(PYTHON) tests/mutation_selection.py)" && \
 	  "$(MUTATION_VENV)/bin/python" -m pytest --mutation-rows -v $$files
 

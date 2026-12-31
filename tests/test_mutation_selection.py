@@ -8,7 +8,7 @@ its wiring to what they claim, on every pull request:
     ``tests/conftest.py``) drop exactly the rows without ``--mutation-rows``, keep
     exactly the rows with it, and refuse each weekly run that would be narrower;
   * the weekly workflow's entry runs pytest with ``--mutation-rows`` on every rows
-    file the declaration lists, after installing the pinned pytest into its venv;
+    file the declaration lists, after installing the pinned pytest and PyTorch into its venv;
   * no workflow passes ``--mutation-rows`` or runs the weekly target, and the weekly
     workflow runs on no pull request or push.
 
@@ -34,7 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OPTION = mutation_selection.OPTION
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 WEEKLY = WORKFLOWS / "mutation-nightly.yml"
-TEST_REQUIREMENTS = ".github/requirements/test.txt"
+REQUIREMENTS = (".github/requirements/test.txt", ".github/requirements/pytorch.txt")
 #: What the real conftest needs to load in a child tree.
 CONFTEST_FILES = (
     "tests/conftest.py",
@@ -296,8 +296,11 @@ def _target_findings(proc, calls, rows: list[str]) -> list[str]:
         return [f"the weekly target exited {proc.returncode}: {proc.stderr.strip()[-300:]}"]
     findings = []
     installs = [c for c in calls if c[:3] == ["-m", "pip", "install"]]
-    if not any(TEST_REQUIREMENTS in c for c in installs):
-        findings.append(f"the weekly target does not install {TEST_REQUIREMENTS} into its venv")
+    findings += [
+        f"the weekly target does not install {wanted} into its venv"
+        for wanted in REQUIREMENTS
+        if not any(wanted in call for call in installs)
+    ]
     runs = [c[2:] for c in calls if c[:2] == ["-m", "pytest"]]
     if len(runs) != 1:
         return findings + [f"the weekly target ran pytest {len(runs)} times"]

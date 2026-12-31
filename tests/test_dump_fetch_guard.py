@@ -333,13 +333,12 @@ class Checkout:
         store_uri: str | None = None,
         *,
         role_arn: str | None = ROLE_ARN,
-        trusted: str = "true",
         credentials: str = "success",
     ) -> subprocess.CompletedProcess:
         """Run the step's shell. The keyword defaults are the ARMED state for
-        the three credential preconditions (a role is set, the event is
-        trusted, the credential step succeeded), so a test that is about the
-        store URI or the manifest varies only what it is about."""
+        the two credential preconditions (a role is set, the credential step
+        succeeded), so a test that is about the store URI or the manifest
+        varies only what it is about."""
         env = {
             "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "HOME": str(self.root),
@@ -348,9 +347,7 @@ class Checkout:
             # as the empty string, never as a missing name.
             "TRACEBLOC_ZOO_WEIGHTS_URI": store_uri or "",
             "ZOO_WEIGHTS_READ_ROLE_ARN": role_arn or "",
-            # A GitHub expression renders a boolean as `true` / `false`, and a
-            # skipped step's outcome as `skipped`.
-            "ZOO_WEIGHTS_TRUSTED_EVENT": trusted,
+            # GitHub renders a skipped step's outcome as `skipped`.
             "ZOO_WEIGHTS_CREDENTIALS": credentials,
             # A real file, fresh per run, exactly as the runner provides one.
             "GITHUB_OUTPUT": str(self.root / "_github_output"),
@@ -871,6 +868,19 @@ def _mutate(text: str, old: str, new: str) -> str:
 
 def _named(proc: subprocess.CompletedProcess) -> list[str]:
     return [name for name in _ENTRY_NAMES if name in proc.stdout + proc.stderr]
+
+
+@pytest.mark.parametrize("served", [None, b"corrupted"], ids=["fetched", "refused"])
+def test_the_fetch_log_names_no_manifest_entry(checkout: Checkout, served: bytes | None):
+    """The hook names each entry in its report, which stays on the runner,
+    whether the fetch succeeds or not."""
+    checkout.install_real_tool()
+    sha = checkout.stage("alpha", b"a", serve=served)
+    proc = checkout.run(store_uri=STORE_URI)
+    assert (proc.returncode == 0) is (served is None), proc.stdout + proc.stderr
+    assert "alpha" in checkout.report(), "the report names no entry, so this checks nothing"
+    log = proc.stdout + proc.stderr
+    assert not [s for s in ("alpha", sha[:12], STORE_URI) if s in log], log
 
 
 def test_MUTATION_the_hook_report_printed_to_the_log_is_caught(tmp_path: Path, guard_script: str):
@@ -1606,8 +1616,8 @@ def test_the_no_manifest_fetch_branch_invokes_no_python(checkout: Checkout):
 # secret and no `id-token` permission, so setting TRACEBLOC_ZOO_WEIGHTS_URI
 # would have sent `aws s3 cp` at a private bucket with nothing to sign it --
 # the gate could never have armed, and no skip message said so. Each of the
-# three credential-side preconditions (a store URI, a read role, a trusted
-# event) is now reported by name, every one that is missing and only those,
+# two credential-side preconditions (a store URI, a read role) is now reported
+# by name, every one that is missing and only those,
 # and the one disagreement between the credential step's `if:` and this shell
 # that could fetch without credentials is a red.
 
@@ -1619,7 +1629,6 @@ CREDS_ACTION = "aws-actions/configure-aws-credentials@"
 _SKIP_MARKER = {
     "uri": "SKIP (no store URI)",
     "role": "SKIP (no read role)",
-    "trust": "SKIP (fork pull request)",
 }
 
 
@@ -1627,7 +1636,6 @@ def _run_with_missing(checkout: Checkout, missing: frozenset[str]):
     return checkout.run(
         store_uri=None if "uri" in missing else STORE_URI,
         role_arn=None if "role" in missing else ROLE_ARN,
-        trusted="false" if "trust" in missing else "true",
         # What GitHub would report: the credential step's `if:` fails on any
         # missing precondition, so its outcome is `skipped`.
         credentials="skipped" if missing else "success",
@@ -1645,7 +1653,7 @@ _MISSING_SETS = [
 def test_each_missing_credential_precondition_is_named_and_only_it(
     checkout: Checkout, missing: frozenset[str]
 ):
-    """All seven non-empty subsets of {URI, role, trust}: exactly the missing
+    """All three non-empty subsets of {URI, role}: exactly the missing
     ones are named, none of the present ones is, and the hook is never run."""
     checkout.install_real_tool()
     checkout.stage("bert_base_uncased", b"dump-bytes")
@@ -1707,33 +1715,10 @@ def test_all_preconditions_met_without_credentials_is_red(checkout: Checkout):
     assert ok.returncode == 0 and "fetched + verified 1 dump(s)" in checkout.report(), ok.stdout
 
 
-def test_an_unreadable_trust_flag_fails_closed(checkout: Checkout):
-    """`true` / `false` is all the expression can render. Anything else means
-    the mapping was dropped or mangled, and "cannot tell whether this run may
-    hold credentials" is a red, never a guess in either direction."""
-    checkout.install_real_tool()
-    checkout.stage("bert_base_uncased", b"dump-bytes")
-    for flag in ("", "True", "yes"):
-        proc = checkout.run(store_uri=STORE_URI, trusted=flag)
-        assert proc.returncode != 0, f"trusted={flag!r}:\n{proc.stdout}"
-        assert "ZOO_WEIGHTS_TRUSTED_EVENT" in proc.stderr, proc.stderr
-        assert "fetched + verified" not in proc.stdout, proc.stdout
-
-
 def _verify_step(needle: str) -> str:
     matches = [s for s in _verify_job_steps() if needle in s]
     assert len(matches) == 1, f"expected one {VERIFY_JOB} step with {needle!r}, got {matches}"
     return matches[0]
-
-
-def _trust_expression_of_fetch_step() -> str:
-    m = re.search(
-        r"^\s+ZOO_WEIGHTS_TRUSTED_EVENT: \$\{\{ (.+) \}\}\s*$",
-        _verify_step(f"- name: {STEP_NAME}"),
-        re.MULTILINE,
-    )
-    assert m, "the fetch step no longer maps ZOO_WEIGHTS_TRUSTED_EVENT from an expression"
-    return m.group(1)
 
 
 def _creds_condition() -> str:
@@ -1782,26 +1767,16 @@ def test_the_credential_step_precedes_the_fetch_and_is_pinned():
 
 
 def test_the_credential_step_requires_every_precondition_the_shell_names():
-    """The step's `if:` must name the manifest, both variables and the SAME
-    trust expression the fetch step renders -- two spellings of one rule are
-    held equal here, since GitHub gives no way to share one."""
-    cond = _creds_condition()
-    trust = _trust_expression_of_fetch_step()
-    for needle in (
+    """The step's `if:` is the manifest and both variables, nothing else, and
+    the job around it admits develop alone."""
+    clauses = [c.strip() for c in _creds_condition().split("&&")]
+    assert clauses == [
         "hashFiles('manifest.json') != ''",
         "vars.TRACEBLOC_ZOO_WEIGHTS_URI != ''",
         "vars.ZOO_WEIGHTS_READ_ROLE_ARN != ''",
-        f"({trust})",
-    ):
-        assert needle in cond, f"credential step `if:` lacks {needle!r}: {cond!r}"
-    clauses = [c.strip() for c in cond.split("&&")]
-    assert len(clauses) == 4, f"expected exactly four ANDed preconditions: {clauses}"
-    # And the trust expression is the fork refusal it claims to be: a
-    # pull_request is trusted only when its head is this repository.
-    assert trust == (
-        "github.event_name != 'pull_request' || "
-        "github.event.pull_request.head.repo.full_name == github.repository"
-    ), trust
+    ]
+    conditions = re.findall(r"^    if: (.*)$", _job_block(VERIFY_JOB), re.MULTILINE)
+    assert conditions == ["github.ref == 'refs/heads/develop'"]
 
 
 def _job_permissions(job: str) -> str:

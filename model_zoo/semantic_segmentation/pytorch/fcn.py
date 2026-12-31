@@ -65,6 +65,7 @@ class FCN(nn.Module):
                 nn.init.constant_(m.bias, 0)
 
     def forward(self, x):
+        size = x.shape[-2:]
         # Encoder
         pool1, x = self.block1(x)
         pool2, x = self.block2(x)
@@ -95,7 +96,7 @@ class FCN(nn.Module):
         x = x + score_pool3
         
         # Final upsampling to input size
-        x = F.interpolate(x, size=(x.size(2)*8, x.size(3)*8), mode='bilinear', align_corners=True)
+        x = F.interpolate(x, size=size, mode='bilinear', align_corners=True)
 
         return x
 

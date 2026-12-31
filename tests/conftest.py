@@ -24,8 +24,11 @@ first.
 
 import importlib.util
 import os
+import re
 import tempfile
 from pathlib import Path
+
+import pytest
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TOOL = _ROOT / "tools" / "prep_offline_weights.py"
@@ -57,12 +60,82 @@ from ingest_producer_marker import pytest_configure  # noqa: E402,F401
 # The mutation rows: deselected unless --mutation-rows, which deselects everything
 # else (the weekly run). The rule and its refusals: tests/mutation_selection.py.
 import mutation_selection  # noqa: E402
-from mutation_selection import pytest_addoption, pytest_report_collectionfinish  # noqa: E402,F401
+from mutation_selection import pytest_report_collectionfinish  # noqa: E402,F401
+
+SHARD_OPTION = "--shard"
+_TEST_FILES = ("test_*.py", "*_test.py")
+#: Rough CI seconds of the slowest PyTorch files, which only balance the shards: a file
+#: that is not here still runs, in the shard with the most room.
+SHARD_SECONDS = {
+    "tests/test_od_torchvision_family_train_step.py": 260,
+    "tests/test_template_parameters_eager.py": 180,
+    "tests/test_no_dead_parameters.py": 115,
+    "tests/test_yolov9_s.py": 95,
+    "tests/test_yolov12_s.py": 90,
+    "tests/test_model_contract.py": 85,
+    "tests/test_od_hand_written_detectors.py": 85,
+    "tests/test_vfnet_head.py": 75,
+    "tests/test_yolov10_s.py": 75,
+    "tests/test_yolo11_s.py": 70,
+    "tests/test_yolov8_s.py": 60,
+}
+_OTHER_SECONDS = 5
+
+
+def shard_plan(root, count):
+    """Every test file under ``root``/tests, split into ``count`` lists.
+
+    Read from the disk, so each shard works out the same plan on its own and a new file
+    is in it: the slowest file first, each to the shard with the least time so far.
+    """
+    files = {
+        path.relative_to(root).as_posix()
+        for pattern in _TEST_FILES
+        for path in (root / "tests").rglob(pattern)
+    }
+    plan, load = [[] for _ in range(count)], [0] * count
+    for name in sorted(files, key=lambda f: (-SHARD_SECONDS.get(f, _OTHER_SECONDS), f)):
+        lightest = load.index(min(load))
+        plan[lightest].append(name)
+        load[lightest] += SHARD_SECONDS.get(name, _OTHER_SECONDS)
+    return plan
+
+
+def _select_shard(config, items):
+    """Keep one shard's tests. A shard or a file the plan does not have is a usage error."""
+    value = config.getoption(SHARD_OPTION)
+    if value is None:
+        return
+    match = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", value)
+    if not match or int(match[1]) > int(match[2]):
+        raise pytest.UsageError(f"{SHARD_OPTION}={value!r} is not I/N with 1 <= I <= N")
+    index, count = int(match[1]), int(match[2])
+    shard_of = {f: n for n, files in enumerate(shard_plan(_ROOT, count), 1) for f in files}
+    keep, drop = [], []
+    for item in items:
+        path = Path(item.path).resolve()
+        name = path.relative_to(_ROOT).as_posix() if path.is_relative_to(_ROOT) else str(path)
+        if name not in shard_of:
+            raise pytest.UsageError(f"{SHARD_OPTION}: {name} is in no shard, so no job would run it")
+        (keep if shard_of[name] == index else drop).append(item)
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+        items[:] = keep
+
+
+def pytest_addoption(parser):
+    mutation_selection.pytest_addoption(parser)
+    parser.addoption(
+        SHARD_OPTION,
+        metavar="I/N",
+        help="run only shard I of N; the N shards together run every test file once",
+    )
 
 
 def pytest_collection_modifyitems(config, items):
     mutation_selection.select(config, items)
     ingest_producer_marker.pytest_collection_modifyitems(config, items)
+    _select_shard(config, items)
 
 # Force the closed door for the whole test session (not setdefault — the point
 # is that the suite proves templates build with the hub shut, regardless of the
