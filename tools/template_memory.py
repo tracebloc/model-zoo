@@ -53,7 +53,6 @@ REFUSED = "refused"
 #: ``REFUSED`` one trains only on such a client.
 NOT_FITTING = {
     "causal_language_modeling/pytorch/nanogpt_style_scratch": LORA,
-    "image_classification/pytorch/aimv2": REFUSED,
     "keypoint_detection/pytorch/keypoint_rcnn": REFUSED,
     "masked_language_modeling/pytorch/bert_large_mlm": REFUSED,
     "object_detection/pytorch/sparse_rcnn": REFUSED,

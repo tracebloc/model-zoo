@@ -2,7 +2,7 @@
 
 This wrapper exposes the HF `OneFormerForUniversalSegmentation` as a plain
 semantic-segmentation module, matching the contract used by the other models
-in this folder (deeplab.py, mask2former.py, ...): `forward(x)` returns
+in this folder (deeplab.py, unet.py, ...): `forward(x)` returns
 `[B, num_classes, H, W]` logits, and the platform trainer applies its
 standard per-pixel CrossEntropyLoss against the `[B, H, W]` mask targets.
 
@@ -16,7 +16,7 @@ supplied internally:
   ships with this template.
 * **dense logits** — the raw (mask_queries, class_queries) outputs are
   collapsed into per-class pixel logits with the same formula HF's
-  `post_process_semantic_segmentation` uses (see mask2former.py):
+  `post_process_semantic_segmentation` uses:
 
       seg_logits = einsum("bqc,bqhw->bchw",
                           softmax(class_logits)[..., :-1],
@@ -185,7 +185,7 @@ class _OneFormerSemantic(nn.Module):
         class_logits = outputs.class_queries_logits           # [B, Q, C+1]
 
         # Drop the "no object" class and collapse queries into per-class
-        # pixel logits (same math as mask2former.py).
+        # pixel logits.
         class_probs = class_logits.softmax(dim=-1)[..., :-1]  # [B, Q, C]
         mask_probs = mask_logits.sigmoid()                    # [B, Q, H', W']
 
