@@ -1,13 +1,13 @@
 """verify-dumps-engine-pin.yml's ``dump-manifest-guard``: the private dump
-manifest checked against the templates without running the PR's code or
+manifest checked against the templates without running their code or
 publishing the manifest.
 
 This repo is public, and so are its run logs and artifacts; the manifest is
 not. The guard job holds the backend token and the manifest, so:
 
-* the checkers it runs are ``tools/`` at the merge base, extracted outside the
-  checkout, never the PR's copies -- the token is readable by any code in the
-  job -- and they read the PR's templates as data, importing none;
+* the checkers it runs are ``tools/`` as committed at HEAD, extracted outside
+  the checkout, never the working tree's copies -- the token is readable by any
+  code in the job -- and they read the templates as data, importing none;
 * nothing leaves the job but its log, and the log carries one verdict per
   check: no artifact, no cache, no output, no report.
 
@@ -40,8 +40,8 @@ GUARD_STEP = "Assert the manifest and the templates account for each other"
 SWEEP_JOB = "verify-dumps"
 MANIFEST_REPO = "backend"
 #: The one condition under which a job other than the guard may hold the
-#: backend token: it builds templates, so it must never run a pull request's.
-DEVELOP_ONLY = "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'\n"
+#: backend token: it builds templates, so it must run develop's alone.
+DEVELOP_ONLY = "    if: github.ref == 'refs/heads/develop'\n"
 
 
 def _coverage():
@@ -100,11 +100,8 @@ def test_the_step_reads_the_file_the_checkout_produces():
     assert f"manifest={_manifest_rel()}\n" in _guard_shell()
 
 
-def test_the_guard_checkout_is_deep_and_neither_checkout_keeps_a_credential():
-    own = [s for s in _checkouts(_guard()) if "repository:" not in s]
-    assert len(own) == 1 and "fetch-depth: 0" in own[0], (
-        "a shallow checkout cannot resolve `git merge-base origin/<base> HEAD`"
-    )
+def test_neither_guard_checkout_keeps_a_credential():
+    assert len(_checkouts(_guard())) == 2
     for step in _checkouts(_guard()):
         assert "persist-credentials: false" in step, step
 
@@ -193,8 +190,8 @@ def _stage_scenario(tmp_path: Path, kind: str) -> Path:
     return root
 
 
-def _run(root: Path, base_ref: str = "", shell: str | None = None):
-    return wf.run_step(root, _guard_shell() if shell is None else shell, {"BASE_REF": base_ref})
+def _run(root: Path, shell: str | None = None):
+    return wf.run_step(root, _guard_shell() if shell is None else shell, {})
 
 
 def _public(proc) -> str:
@@ -272,12 +269,12 @@ def test_an_absent_manifest_is_named_and_red(tmp_path):
     assert "DUMP MANIFEST MISSING" in _public(proc), _public(proc)
 
 
-_IMPOSTOR_MARKER = "THE PR'S CHECKER RAN"
+_IMPOSTOR_MARKER = "THE WORKING TREE'S CHECKER RAN"
 
 
 def _stage_impostor(tmp_path: Path) -> Path:
-    """A PR that rewrites both checkers and their shared index to print the
-    manifest and pass, against a manifest with an orphan, so the trusted
+    """A working tree in which both checkers and their shared index print the
+    manifest and pass, against a manifest with an orphan, so the committed
     checkers must fail."""
     root = _stage_scenario(tmp_path, "orphan")
     impostor = (
@@ -288,22 +285,22 @@ def _stage_impostor(tmp_path: Path) -> Path:
         "if __name__ == '__main__':\n    sys.exit(0)\n"
     )
     for rel in (COVERAGE_REL, VERIFIER_REL, SEED_INDEX_REL):
-        wf.commit_pr_change(root, rel, impostor)
+        (root / rel).write_text(impostor)
     return root
 
 
 def _isolation_findings(proc, root: Path) -> list[str]:
     findings = []
     if _IMPOSTOR_MARKER in _public(proc) + _reports(root):
-        findings.append("the PR's checker ran in the token job")
+        findings.append("the working tree's checker ran in the token job")
     if proc.returncode == 0:
         findings.append("a manifest with an orphan went green")
     return findings
 
 
-def test_THE_TOKEN_JOB_RUNS_THE_MERGE_BASE_CHECKERS_NEVER_THE_PRS(tmp_path):
+def test_THE_TOKEN_JOB_RUNS_THE_COMMITTED_CHECKERS_NEVER_THE_WORKING_TREES(tmp_path):
     root = _stage_impostor(tmp_path)
-    proc = _run(root, "develop")
+    proc = _run(root)
     assert _isolation_findings(proc, root) == [], _public(proc)
     assert _verdicts(_public(proc)) == _SCENARIOS["orphan"], _public(proc)
 
@@ -322,7 +319,7 @@ def _token_jobs(text: str) -> list[str]:
 
 
 def _token_job_findings(text: str) -> list[str]:
-    """Jobs holding the backend token that may run a pull request's code."""
+    """Jobs holding the backend token that may run code other than develop's."""
     return [
         job
         for job in _token_jobs(text)
@@ -392,19 +389,21 @@ def test_MUTATION_a_report_printed_to_the_log_is_caught(tmp_path, old, new):
     ],
     ids=["coverage", "resolve"],
 )
-def test_MUTATION_running_the_prs_checker_is_caught(tmp_path, old, new):
+def test_MUTATION_running_the_working_trees_checker_is_caught(tmp_path, old, new):
     root = _stage_impostor(tmp_path)
-    assert _isolation_findings(_run(root, "develop"), root) == []
-    proc = _run(root, "develop", wf.mutate(_guard_shell(), old, new))
-    assert "the PR's checker ran in the token job" in _isolation_findings(proc, root)
+    assert _isolation_findings(_run(root), root) == []
+    proc = _run(root, wf.mutate(_guard_shell(), old, new))
+    assert "the working tree's checker ran in the token job" in _isolation_findings(proc, root)
     assert wf.untrusted_runs(wf.mutate(_guard(), old, new))
 
 
-def test_MUTATION_trusting_the_prs_head_is_caught(tmp_path):
+def test_MUTATION_copying_the_checkers_from_the_working_tree_is_caught(tmp_path):
     root = _stage_impostor(tmp_path)
-    assert _isolation_findings(_run(root, "develop"), root) == []
-    mutant = wf.mutate(_guard_shell(), 'git merge-base "origin/$BASE_REF" HEAD', "git rev-parse HEAD")
-    assert "the PR's checker ran in the token job" in _isolation_findings(_run(root, "develop", mutant), root)
+    assert _isolation_findings(_run(root), root) == []
+    mutant = wf.mutate(
+        _guard_shell(), 'git archive "$trusted_rev" tools | tar -x -C "$trusted"', 'cp -R tools "$trusted"'
+    )
+    assert "the working tree's checker ran in the token job" in _isolation_findings(_run(root, mutant), root)
 
 
 @pytest.mark.parametrize("check, log", [("coverage", "coverage.log"), ("resolve", "resolve.log")])
@@ -433,7 +432,7 @@ def test_MUTATION_an_artifact_from_the_token_job_is_caught():
     assert wf.publishers(mutant) == ["upload-artifact"]
 
 
-def test_MUTATION_the_backend_token_in_a_job_that_runs_pull_requests_is_caught():
+def test_MUTATION_the_backend_token_in_a_job_that_is_not_develop_only_is_caught():
     text = _text()
     assert _token_job_findings(text) == []
     mint = re.search(r"^      - name: Mint a backend-read token\n(?:        .*\n)+", text, re.MULTILINE)
@@ -443,7 +442,7 @@ def test_MUTATION_the_backend_token_in_a_job_that_runs_pull_requests_is_caught()
     assert _token_job_findings(mutant) == ["seed-contract-drift"]
 
 
-def test_MUTATION_the_sweep_opened_to_pull_requests_is_caught():
+def test_MUTATION_the_sweep_opened_beyond_develop_is_caught():
     text = _text()
     assert _token_job_findings(text) == []
     mutant = wf.mutate(text, f"  {SWEEP_JOB}:\n    needs: [engine-pin-drift-guard]\n" + DEVELOP_ONLY,

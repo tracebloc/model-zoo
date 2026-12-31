@@ -648,12 +648,12 @@ def _git(root: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-def _stage_repo(tmp_path: Path, base_branch: str = "develop") -> Path:
-    """A git checkout the guard step can run in, committed on `origin/<base>`.
+def _stage_repo(tmp_path: Path) -> Path:
+    """A git checkout the guard step can run in, committed on `develop`.
 
     The two tools the checker needs plus every mirror, at their real relative
-    paths. A git repo because the step takes its checker out of git at the
-    merge base, never from the working tree. Both known mirrors are staged
+    paths. A git repo because the step takes its checker out of git at HEAD,
+    never from the working tree. Both known mirrors are staged
     even if the step stopped iterating one, so a step that dropped a mirror
     fails on the assertion about its verdict, not on a FileNotFoundError here.
     """
@@ -665,32 +665,26 @@ def _stage_repo(tmp_path: Path, base_branch: str = "develop") -> Path:
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / rel, dst)
-    _git(root, "init", "-q", "-b", base_branch)
+    _git(root, "init", "-q", "-b", "develop")
     _git(root, "config", "user.email", "t@t.invalid")
     _git(root, "config", "user.name", "t")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "base")
-    # `origin/<base>` is what the step resolves against; a local ref of that
-    # name is enough and needs no remote.
-    _git(root, "update-ref", f"refs/remotes/origin/{base_branch}", "HEAD")
     return root
 
 
-def _commit_pr_change(root: Path, rel: str, text: str) -> None:
-    """One commit on top of the base: what the PR changed."""
+def _commit_change(root: Path, rel: str, text: str) -> None:
+    """One more commit on develop, changing `rel`."""
     (root / rel).write_text(text)
     _git(root, "add", rel)
     _git(root, "commit", "-q", "-m", f"change {rel}")
 
 
-def _run_guard_step(
-    root: Path, base_ref: str = "", shell: str | None = None
-) -> subprocess.CompletedProcess:
+def _run_guard_step(root: Path, shell: str | None = None) -> subprocess.CompletedProcess:
     """The extracted step, or a mutant of it, run the way the job runs it.
 
-    `base_ref` is `github.base_ref`: the base branch on a pull_request, empty
-    on push and schedule. `RUNNER_TEMP` is emptied and set on every run, so
-    the reports read back are this run's and nothing is written to /tmp.
+    `RUNNER_TEMP` is emptied and set on every run, so the reports read back are
+    this run's and nothing is written to /tmp.
     """
     script = root / "guard_step.sh"
     script.write_text(_guard_step_shell() if shell is None else shell)
@@ -709,7 +703,6 @@ def _run_guard_step(
     temp.mkdir()
     env = dict(os.environ)
     env["PATH"] = f"{shim_dir}{os.pathsep}{env.get('PATH', '')}"
-    env["BASE_REF"] = base_ref
     env["RUNNER_TEMP"] = str(temp)
     return subprocess.run(
         ["bash", str(script)], cwd=str(root), capture_output=True, text=True, env=env
@@ -1063,8 +1056,8 @@ def test_the_header_no_longer_calls_the_mirror_STALE(tmp_path):
 
 # --------------------------------------------------------------------------
 # THE PUBLIC BOUNDARY. This repo is public and the engine is not. The guard
-# job holds the engine token and the engine's files, so it must not run the
-# PR's code and must not publish what it read. Each property is RUN below,
+# job holds the engine token and the engine's files, so it runs the committed
+# checker alone and must not publish what it read. Each property is RUN below,
 # and each has a mutation row further down that breaks it and sees it caught.
 # --------------------------------------------------------------------------
 ENGINE_REPO = "tracebloc-engine"
@@ -1072,21 +1065,6 @@ ENGINE_REPO = "tracebloc-engine"
 #: Engine versions in these scenarios are moved by a margin no mirror
 #: carries, so such a version in the log can only have come from the engine.
 _ENGINE_ONLY_SHIFT = 7
-
-
-def _guard_job_checkout_is_deep() -> bool:
-    """`fetch-depth: 0` on the guard job's checkout of this repo."""
-    own = [s for s in _checkout_steps() if "repository:" not in s]
-    assert len(own) == 1, f"expected ONE checkout of this repo in {GUARD_JOB}: {own}"
-    return "fetch-depth: 0" in own[0]
-
-
-def test_THE_GUARD_CHECKOUT_IS_DEEP_ENOUGH_TO_RESOLVE_THE_MERGE_BASE():
-    assert _guard_job_checkout_is_deep(), (
-        "the drift-guard job checks this repo out at the default shallow "
-        "depth, so `git merge-base origin/<base> HEAD` cannot resolve and the "
-        "step's own `set -e` reds the job before any mirror is checked"
-    )
 
 
 def _aligned_pins() -> dict[str, str]:
@@ -1097,7 +1075,7 @@ def _aligned_pins() -> dict[str, str]:
 
 
 #: Every state the guard can meet, and the verdict the log must give each
-#: mirror in it: agreement, the engine moving, a PR moving one mirror, the
+#: mirror in it: agreement, the engine moving, a commit moving one mirror, the
 #: engine's own locks disagreeing (exit 1, DRIFT), and the checker crashing.
 _SCENARIOS = {
     "aligned": {TOOLS_MIRROR: "OK", CI_MIRROR: "OK"},
@@ -1108,8 +1086,8 @@ _SCENARIOS = {
 }
 
 
-def _stage_scenario(tmp_path: Path, kind: str) -> tuple[Path, str]:
-    """A checkout and an engine in state `kind`, and the `base_ref` to run under."""
+def _stage_scenario(tmp_path: Path, kind: str) -> Path:
+    """A checkout and an engine in state `kind`."""
     assert kind in _SCENARIOS, kind
     root = _stage_repo(tmp_path)
     engine = root / _engine_dir()
@@ -1123,12 +1101,11 @@ def _stage_scenario(tmp_path: Path, kind: str) -> tuple[Path, str]:
     if kind == "mirror-moved":
         text = (root / CI_MIRROR).read_text()
         was = _exact_pins(text)["transformers"]
-        _commit_pr_change(
+        _commit_change(
             root,
             CI_MIRROR,
             text.replace(f"transformers=={was}", f"transformers=={_shift_minor(was, +2)}"),
         )
-        return root, "develop"
     if kind == "engine-disagrees":
         _skew_one_source(
             engine,
@@ -1138,7 +1115,7 @@ def _stage_scenario(tmp_path: Path, kind: str) -> tuple[Path, str]:
         )
     if kind == "crash":
         (root / CI_MIRROR).unlink()
-    return root, ""
+    return root
 
 
 def _engine_secrets(root: Path) -> list[str]:
@@ -1166,9 +1143,9 @@ def _leaks(text: str, secrets: list[str]) -> list[str]:
 
 @pytest.mark.parametrize("kind", sorted(_SCENARIOS))
 def test_THE_LOG_GIVES_A_VERDICT_PER_MIRROR_AND_NOTHING_FROM_THE_ENGINE(tmp_path, kind):
-    root, base_ref = _stage_scenario(tmp_path, kind)
+    root = _stage_scenario(tmp_path, kind)
     secrets = _engine_secrets(root)
-    proc = _run_guard_step(root, base_ref)
+    proc = _run_guard_step(root)
     public = _public(proc)
     assert _leaks(public, secrets) == [], (
         f"the public log names engine files or versions:\n{public}"
@@ -1187,13 +1164,13 @@ def test_THE_LOG_GIVES_A_VERDICT_PER_MIRROR_AND_NOTHING_FROM_THE_ENGINE(tmp_path
     )
 
 
-_IMPOSTOR_MARKER = "THE PR'S CHECKER RAN"
+_IMPOSTOR_MARKER = "THE WORKING TREE'S CHECKER RAN"
 
 
 def _stage_impostor(tmp_path: Path) -> Path:
-    """A PR that rewrites the checker to print the engine and pass, against an
-    engine that has moved, so the real checker must say DRIFT."""
-    root, _ = _stage_scenario(tmp_path, "engine-moved")
+    """A working tree in which the checker prints the engine and passes, against
+    an engine that has moved, so the committed checker must say DRIFT."""
+    root = _stage_scenario(tmp_path, "engine-moved")
     impostor = (
         "import pathlib\n"
         f"print({_IMPOSTOR_MARKER!r})\n"
@@ -1201,22 +1178,22 @@ def _stage_impostor(tmp_path: Path) -> Path:
         "    if p.is_file():\n"
         "        print(p, p.read_text())\n"
     )
-    _commit_pr_change(root, CHECKER_REL, impostor)
+    (root / CHECKER_REL).write_text(impostor)
     return root
 
 
 def _isolation_findings(proc: subprocess.CompletedProcess, root: Path) -> list[str]:
     findings = []
     if _IMPOSTOR_MARKER in _public(proc) + _reports(root):
-        findings.append("the PR's checker ran in the token job")
+        findings.append("the working tree's checker ran in the token job")
     if proc.returncode == 0:
         findings.append("an engine that moved went green")
     return findings
 
 
-def test_THE_TOKEN_JOB_RUNS_THE_MERGE_BASE_CHECKER_NEVER_THE_PRS(tmp_path):
+def test_THE_TOKEN_JOB_RUNS_THE_COMMITTED_CHECKER_NEVER_THE_WORKING_TREES(tmp_path):
     root = _stage_impostor(tmp_path)
-    proc = _run_guard_step(root, "develop")
+    proc = _run_guard_step(root)
     assert _isolation_findings(proc, root) == [], _public(proc)
     for mirror in _guarded_mirrors():
         assert _verdict(_public(proc), mirror) == "DRIFT", _public(proc)
@@ -1260,7 +1237,7 @@ def test_NOTHING_LEAVES_THE_TOKEN_JOB():
 
 
 def test_NO_OTHER_JOB_READS_AN_ENGINE_FILE():
-    """The jobs that run the PR's code install this repo's mirror, which the
+    """The jobs that build templates install this repo's mirror, which the
     guard proved equal to the engine; none of them needs the engine itself."""
     text = WORKFLOW.read_text()
     engine = re.compile(rf"(?<![\w-]){re.escape(_engine_dir())}(?![\w-])")
@@ -1328,50 +1305,50 @@ def _mutate(text: str, old: str, new: str) -> str:
 
 
 def test_MUTATION_the_report_printed_to_the_log_is_caught(tmp_path):
-    root, base_ref = _stage_scenario(tmp_path, "engine-moved")
+    root = _stage_scenario(tmp_path, "engine-moved")
     secrets = _engine_secrets(root)
-    assert _leaks(_public(_run_guard_step(root, base_ref)), secrets) == []
+    assert _leaks(_public(_run_guard_step(root)), secrets) == []
     mutant = _mutate(
         _guard_step_shell(),
         '> "$report" 2>&1 || status=$?',
         '2>&1 | tee "$report" || status=$?',
     )
-    proc = _run_guard_step(root, base_ref, shell=mutant)
+    proc = _run_guard_step(root, shell=mutant)
     assert _leaks(_public(proc), secrets), (
         f"the mutant printed the report and no leak was found:\n{_public(proc)}"
     )
 
 
-def test_MUTATION_running_the_prs_checker_is_caught(tmp_path):
+def test_MUTATION_running_the_working_trees_checker_is_caught(tmp_path):
     root = _stage_impostor(tmp_path)
-    assert _isolation_findings(_run_guard_step(root, "develop"), root) == []
+    assert _isolation_findings(_run_guard_step(root), root) == []
     trusted, untrusted = '"$trusted/tools/check_engine_pin_drift.py"', CHECKER_REL
-    proc = _run_guard_step(
-        root, "develop", shell=_mutate(_guard_step_shell(), trusted, untrusted)
-    )
-    assert "the PR's checker ran in the token job" in _isolation_findings(proc, root)
+    proc = _run_guard_step(root, shell=_mutate(_guard_step_shell(), trusted, untrusted))
+    assert "the working tree's checker ran in the token job" in _isolation_findings(proc, root)
     assert _untrusted_runs(_mutate(_job_block(), trusted, untrusted))
 
 
-def test_MUTATION_trusting_the_prs_head_is_caught(tmp_path):
+def test_MUTATION_copying_the_checker_from_the_working_tree_is_caught(tmp_path):
     root = _stage_impostor(tmp_path)
-    assert _isolation_findings(_run_guard_step(root, "develop"), root) == []
+    assert _isolation_findings(_run_guard_step(root), root) == []
     mutant = _mutate(
-        _guard_step_shell(), 'git merge-base "origin/$BASE_REF" HEAD', "git rev-parse HEAD"
+        _guard_step_shell(),
+        'git archive "$trusted_rev" tools | tar -x -C "$trusted"',
+        'cp -R tools "$trusted"',
     )
-    proc = _run_guard_step(root, "develop", shell=mutant)
-    assert "the PR's checker ran in the token job" in _isolation_findings(proc, root)
+    proc = _run_guard_step(root, shell=mutant)
+    assert "the working tree's checker ran in the token job" in _isolation_findings(proc, root)
 
 
 def test_MUTATION_a_crash_read_as_drift_is_caught(tmp_path):
-    root, base_ref = _stage_scenario(tmp_path, "crash")
-    assert _verdict(_public(_run_guard_step(root, base_ref)), CI_MIRROR) == "NONE"
+    root = _stage_scenario(tmp_path, "crash")
+    assert _verdict(_public(_run_guard_step(root)), CI_MIRROR) == "NONE"
     mutant = _mutate(
         _guard_step_shell(),
         """[ "$status" -eq 1 ] && ! grep -q '^Traceback ' "$report\"""",
         '[ "$status" -eq 1 ]',
     )
-    proc = _run_guard_step(root, base_ref, shell=mutant)
+    proc = _run_guard_step(root, shell=mutant)
     assert _verdict(_public(proc), CI_MIRROR) == "DRIFT", _public(proc)
 
 
