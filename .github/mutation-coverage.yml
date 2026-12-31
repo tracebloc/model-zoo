@@ -43,9 +43,9 @@ rows:
   - tests/test_open_url_guard.py
   - tests/test_build_index_rows.py
   - tests/test_seed_index_rows.py
+  - tests/test_check_dump_coverage_rows.py
+  - tests/test_verify_backbone_seeds_rows.py
 exempt:
-  - path: tools/check_dump_coverage.py
-    ticket: tracebloc/model-zoo#862
   - path: tools/derive_seed_excluded.py
     ticket: tracebloc/model-zoo#862
   - path: tools/od_acceptance_sweep.py
@@ -55,6 +55,4 @@ exempt:
   - path: tools/seed_contract.py
     ticket: tracebloc/model-zoo#862
   - path: tools/sync_zoo_weights.py
-    ticket: tracebloc/model-zoo#862
-  - path: tools/verify_backbone_seeds.py
     ticket: tracebloc/model-zoo#862

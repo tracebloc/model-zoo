@@ -8,6 +8,7 @@ the name resolves, makes one change, and asserts the refusal by its text.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import pathlib
 import re
@@ -163,15 +164,16 @@ def test_row_a_declaration_turned_into_a_comment_declares_nothing(zoo):
 
 
 def test_row_a_template_too_big_for_ci_is_read_from_the_contract_test(zoo):
-    assert tool.ci_ram_skips(zoo) == frozenset()
     entry = "semantic_segmentation/pytorch/segformer.py"
     path = zoo / CONTRACT
     text = path.read_text(encoding="utf-8")
-    assert text.count("\n_TOO_LARGE_FOR_CI_RAM = set()\n") == 1
-    path.write_text(
-        text.replace(
-            "\n_TOO_LARGE_FOR_CI_RAM = set()\n", f'\n_TOO_LARGE_FOR_CI_RAM = {{"{entry}"}}\n'
-        )
-    )
-    assert entry in path.read_text(encoding="utf-8")
+    (listed,) = [
+        node
+        for node in ast.parse(text).body
+        if isinstance(node, ast.Assign) and node.targets[0].id == "_TOO_LARGE_FOR_CI_RAM"
+    ]
+    assert entry not in tool.ci_ram_skips(zoo)
+    lines = text.splitlines(keepends=True)
+    lines[listed.lineno - 1 : listed.end_lineno] = [f'_TOO_LARGE_FOR_CI_RAM = {{"{entry}"}}\n']
+    path.write_text("".join(lines), encoding="utf-8")
     assert tool.ci_ram_skips(zoo) == {entry}

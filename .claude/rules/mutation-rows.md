@@ -20,3 +20,8 @@ request breaks is caught by the next weekly run. `tests/mutation_selection.py` d
 which tests are rows: every test of a `*_rows.py` file, else the `test_row_*` and
 `test_MUTATION_*` tests. Name a new row that way: a row named otherwise runs on every pull
 request instead, and the weekly run refuses a rows file in which no test is a row.
+
+The weekly run installs `test.txt` and `pytorch.txt`, so a row may use PyTorch, on a small
+module, never a zoo template. Import it inside the row, not at the top of the file, which
+`pytest tests/` also collects without PyTorch; and never with `pytest.importorskip`, because a
+row that skips when PyTorch is missing proves nothing.
