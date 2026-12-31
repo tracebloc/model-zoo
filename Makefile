@@ -51,6 +51,8 @@ help:
 	@echo "  install-hooks  (re)install the git pre-push hook that runs 'make pre-push'"
 	@echo
 	@echo "  individual: lint test index"
+	@echo "  reference   store what the templates compute now, after a deliberate change"
+	@echo "              (ONLY=<name> for some of them); needs the pytorch requirements"
 	@echo
 	@echo "  mutation-nightly  every mutation row, in its own venv (MUTATION_VENV);"
 	@echo "                    the weekly run. pytest tests/ and check deselect them."
@@ -171,3 +173,13 @@ mutation-nightly:
 .PHONY: index
 index:
 	$(PYTHON) tools/build_index.py
+
+# reference: rewrite tests/template_reference.json, the output each template gives to a
+# fixed input with fixed weights. For a deliberate change to a template's calculation:
+# weights hosted or trained before it now give other predictions, so read the diff.
+# ONLY=<name> rewrites the templates whose name matches. Needs PyTorch.
+ONLY ?=
+.PHONY: reference
+reference:
+	$(PYTHON) -c "import torch"
+	MODEL_ZOO_REFERENCE=write $(PYTEST) tests/test_template_reference.py -q $(if $(ONLY),-k "$(ONLY)")
