@@ -213,7 +213,7 @@ def test_guard_rejects_a_model_output_object(tmp_path) -> None:
 
 @pytest.mark.parametrize("shape", SHAPES)
 def test_guard_rejects_a_forecast_per_input_channel(tmp_path, shape: str) -> None:
-    # TFT and iTransformer before model-zoo#719: (B, H, N), the field test's error.
+    # TFT and iTransformer before model-zoo#719: (B, H, N).
     with sdk_refuses_a_forecast_per_channel(shape):
         trainable_check(_broken(tmp_path, "out"), SHAPES[shape])
 
