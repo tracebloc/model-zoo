@@ -29,6 +29,7 @@ SEED_EXCLUDED_PREFIXES = ("classifier.",)
 framework = "pytorch"
 main_class = "MyModel"
 category = "text_classification"
+license = "Apache-2.0"
 model_type = ""
 tokenizer_file = "distilbert_tokenizer.json"
 # Sized to train within the smallest client's memory: see tools/template_memory.py.

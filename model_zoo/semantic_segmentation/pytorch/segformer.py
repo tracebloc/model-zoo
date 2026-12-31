@@ -24,7 +24,9 @@ SEED_EXCLUDED_PREFIXES = ("decode_head.classifier.",)
 
 framework = "pytorch"
 main_method = "MyModel"
-license = "Apache-2.0"
+# NVIDIA's own licence, for the code and the weights: research or evaluation use only, not
+# commercial. The model card says "other" and links to it.
+license = "NVIDIA-Source-Code-License-for-SegFormer"
 image_size = 512
 batch_size = 8
 output_classes = 2
