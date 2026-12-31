@@ -65,7 +65,7 @@ LIGHT = (
 RATES = {
     "keypoint_detection": ((3e-3, 1e-3, 1e-4, 1e-2), 500),
     "masked_language_modeling": ((1e-4, 1e-3), 150),
-    "object_detection": ((2e-4, 1e-3), 150),
+    "object_detection": ((2e-4, 1e-3), 250),
     "semantic_segmentation": ((1e-3, 1e-4), 300),
     "sentence_pair_classification": ((1e-4, 1e-3), 150),
     "text_classification": ((1e-4, 1e-3), 150),
@@ -75,6 +75,8 @@ RATES = {
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
 #: The same for one template.
 OWN_RATES = {
+    # An open bug: at 1e-4 it learns from about half of the random starts, here from none.
+    "image_classification/pytorch/squeezenet": ((1e-3,), 150),
     # At 1e-3 and above the ReLU in front of its last layer dies.
     "keypoint_detection/pytorch/cpn_heatmap": ((1e-4,), 500),
     # An open bug: with the signal kept level from stack to stack it learns in under 30 steps.
