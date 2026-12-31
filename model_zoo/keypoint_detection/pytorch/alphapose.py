@@ -300,8 +300,9 @@ class MyModel(nn.Module):
 
     def _make_deconv_layer(self):
         deconv_layers = []
+        # The backbone's output channels: 2048, or 512 for ResNet-18 and ResNet-34.
         deconv1 = nn.ConvTranspose2d(
-            2048, self.deconv_dim[0], kernel_size=4, stride=2, padding=int(4 / 2) - 1, bias=False)
+            self.preact.inplanes, self.deconv_dim[0], kernel_size=4, stride=2, padding=int(4 / 2) - 1, bias=False)
         bn1 = self._norm_layer(self.deconv_dim[0])
         deconv2 = nn.ConvTranspose2d(
             self.deconv_dim[0], self.deconv_dim[1], kernel_size=4, stride=2, padding=int(4 / 2) - 1, bias=False)
