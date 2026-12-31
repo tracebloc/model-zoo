@@ -153,10 +153,7 @@ ESTIMATOR_CASES = [*SKLEARN_CASES, *SKLEARN_REGRESSION_CASES, *SURVIVAL_CASES, *
 #: Templates that cannot fit, or fit and learn nothing: each with its bug and
 #: the error that shows it. Strict: one that starts passing goes red until its entry
 #: is removed.
-CANNOT_FIT = {
-    # A log-link Tweedie needs y >= 0; the engine z-scores the target by default (#786).
-    "tabular_regression/sklearn/tweedie_regressor.py": ("ValueError", "#786"),
-}
+CANNOT_FIT: dict[str, tuple[str, str]] = {}
 
 
 def _cases(rels: list[str]) -> list:
@@ -339,10 +336,11 @@ def test_sklearn_regression_template_fits(rel: str) -> None:
     carry the signal and when all of them share it.
 
     A penalty that is too strong for unit-scale data can pass the first and drop every
-    feature in the second, where each one correlates weakly. The target is z-scored, as the engine hands it to a regressor by default
-    (``RegressionTargetScalingStep`` under ``normalize_regression_target``). The
-    bar is a training R^2 of 0.2: a constant predictor scores 0, while a
-    template's own regularisation may keep it short of 1.
+    feature in the second, where each one correlates weakly. The target is z-scored,
+    as the engine hands it to a regressor by default (``RegressionTargetScalingStep``
+    under ``normalize_regression_target``). The bar is a training R^2 of 0.2: a
+    constant predictor scores 0, while a template's own regularisation may keep it
+    short of 1.
     """
     pytest.importorskip("sklearn", reason="scikit-learn not installed in this CI job")
     _skip_unless_selected("sklearn")

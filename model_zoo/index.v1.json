@@ -1658,18 +1658,6 @@
       "averageable": true
     },
     {
-      "id": "tabular_regression/sklearn/tweedie_regressor",
-      "upload": "tabular_regression/sklearn/tweedie_regressor.py",
-      "category": "tabular_regression",
-      "framework": "sklearn",
-      "model_type": "linear",
-      "label": "Tweedie Regressor",
-      "batch": 4096,
-      "forecast_window": null,
-      "params": null,
-      "averageable": false
-    },
-    {
       "id": "tabular_regression/sklearn/xgboost_regressor",
       "upload": "tabular_regression/sklearn/xgboost_regressor.py",
       "category": "tabular_regression",
