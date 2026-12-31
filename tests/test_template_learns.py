@@ -63,6 +63,7 @@ LIGHT = (
 RATES = {
     "keypoint_detection": ((3e-3, 1e-3, 1e-4, 1e-2), 500),
     "object_detection": ((2e-4, 1e-3), 150),
+    "semantic_segmentation": ((1e-3, 1e-4), 300),
     "time_to_event_prediction": ((1e-2, 1e-3), 400),
 }
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
@@ -70,6 +71,11 @@ DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
 OWN_RATES = {
     # At 1e-3 and above the ReLU in front of its last layer dies.
     "keypoint_detection/pytorch/cpn_heatmap": ((1e-4,), 500),
+    # An open bug: with the signal kept level from stack to stack it learns in under 30 steps.
+    "keypoint_detection/pytorch/shg": ((1e-3,), 60),
+    "keypoint_detection/pytorch/shg_heatmap": ((1e-4, 1e-3), 300),
+    # No region proposals and no anchors, so it is slow by design: 200 steps with two stages.
+    "object_detection/pytorch/sparse_rcnn": ((1e-4,), 400),
     # Slow steps, and an open bug: without the sigmoid it names they learn in 6 and 16 steps.
     "semantic_segmentation/pytorch/mask2former": ((1e-4,), 40),
     "semantic_segmentation/pytorch/oneformer": ((1e-4,), 40),
@@ -84,12 +90,23 @@ SMALL = {
     "image_classification": {"image_size": 96},
     "time_series_forecasting": {"sequence_length": 32},
 }
+#: The same for one template. An empty entry keeps its own values.
+OWN_SMALL = {
+    # Its first linear layer is written for a grid of 7 by 7 cells.
+    "object_detection/pytorch/yolo_v1/model": {},
+    # One of its eight equal stacks: the others run at the full image size, 16 times the work.
+    # It does not show what eight in a row do to the signal; shg keeps them all.
+    "keypoint_detection/pytorch/shg_heatmap": {"image_size": 64, "    def __init__(self, num_stacks": 1},
+    # Two of its six equal stages: the refinement of one stage by the next still trains.
+    "object_detection/pytorch/sparse_rcnn": {"image_size": 160, "NUM_STAGES": 2},
+}
 #: A detector evaluates every this many steps: a decoded box needs a second forward pass.
 DETECTOR_EVERY = 5
 
 #: Templates that do not learn: the message they fail with, and their ticket. Strict.
 NOT_LEARNING: dict[str, tuple[str, str]] = {
     "image_classification/pytorch/squeezenet": ("does not learn one tiny batch", "tracebloc/model-zoo#887"),
+    "keypoint_detection/pytorch/shg": ("does not learn one tiny batch", "tracebloc/model-zoo#899"),
     "semantic_segmentation/pytorch/mask2former": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
     "semantic_segmentation/pytorch/oneformer": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
 }
@@ -133,6 +150,8 @@ def _params() -> list:
 
 
 def _shrunk(row: dict) -> dict:
+    if row["id"] in OWN_SMALL:
+        return OWN_SMALL[row["id"]]
     if row["id"] in FIXED_WIDTH:
         return {}
     small = SMALL.get(row["category"], {"sequence_length": 16})
@@ -141,13 +160,15 @@ def _shrunk(row: dict) -> dict:
     return small
 
 
-def _load(path: pathlib.Path, small: dict) -> types.ModuleType:
+def _load(path: pathlib.Path, small: dict, name: str = "") -> types.ModuleType:
     """The template, with each field of ``small`` it declares larger rewritten."""
     source = path.read_text(encoding="utf-8")
     for field, value in small.items():
-        found = re.findall(rf"^{field}\s*=\s*(\d+)", source, re.MULTILINE)
+        declared = re.compile(rf"^{re.escape(field)}\s*=\s*(\d+)", re.MULTILINE)
+        found = declared.findall(source)
+        assert found or field not in OWN_SMALL.get(name, {}), f"{name} declares no {field!r}"
         if found and int(found[0]) > value:
-            source = re.sub(rf"^{field}\s*=\s*\d+", f"{field} = {value}", source, flags=re.MULTILINE)
+            source = declared.sub(f"{field} = {value}", source)
     module = types.ModuleType(re.sub(r"\W", "_", f"learns_{path.parent.name}_{path.stem}"))
     module.__file__ = str(path)
     sys.path.insert(0, str(path.parent))  # a folder template imports its siblings by name
@@ -444,7 +465,7 @@ def test_a_template_overfits_one_tiny_batch(row: dict) -> None:
     torch = pytest.importorskip("torch", reason="pytorch not installed in this CI job")
     path = ZOO / f"{row['id']}.py"
     small = _shrunk(row)
-    module = _load(path, small)
+    module = _load(path, small, row["id"])
     seed = int(os.environ.get("MODEL_ZOO_LEARN_SEED", "0"))
     assert_learns(
         torch,
@@ -464,7 +485,7 @@ def test_the_parts_train_every_indexed_template_once() -> None:
         assert sorted(r["id"] for part in parts for r in part) == [r["id"] for r in rows]
     assert {r["category"] for r in _selected(rows, None)} == set(LIGHT)
     trained = {r["id"] for r in rows if r["params"] <= SIZE_LIMIT}
-    assert set(NOT_LEARNING) | set(OWN_RATES) <= trained
+    assert set(NOT_LEARNING) | set(OWN_RATES) | set(OWN_SMALL) <= trained
 
 
 @pytest.mark.parametrize("value", ["", "0/3", "4/3", "3"])
