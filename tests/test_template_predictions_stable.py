@@ -331,9 +331,12 @@ DEFECTS = {
 
 
 def _toy(tmp_path: pathlib.Path, body: str):
-    path = ZOO / "toy.py"  # a name for the module only: nothing is written there
-    module = importlib.util.module_from_spec(importlib.util.spec_from_file_location("toy", path))
-    exec(compile(_TOY.format(body=body), "toy.py", "exec"), module.__dict__)
+    # A real file outside model_zoo/: coverage looks up the source a module's __file__ names.
+    path = tmp_path / "toy.py"
+    path.write_text(_TOY.format(body=body), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("toy", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     return module, tmp_path / "weights.pt"
 
 
