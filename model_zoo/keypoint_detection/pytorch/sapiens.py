@@ -57,6 +57,8 @@ framework = "pytorch"
 # regressor onto the R-CNN path.
 model_type = "direct"
 main_method = "MyModel"
+# From the authors' repository (facebookresearch/mae). The model card, which Hugging Face
+# wrote, says Apache-2.0.
 license = "CC-BY-NC-4.0"
 image_size = 256
 # Sized to train within the smallest client's memory: see tools/template_memory.py.

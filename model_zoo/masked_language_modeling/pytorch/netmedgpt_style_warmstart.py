@@ -23,6 +23,7 @@ from transformers import AutoConfig, AutoModelForMaskedLM
 framework = "pytorch"
 main_class = "NetMedGPTWarmStart"
 category = "masked_language_modeling"
+license = "Apache-2.0"
 model_type = ""
 tokenizer_file = "netmedgpt_style_warmstart_tokenizer.json"
 # Sized to train within the smallest client's memory: see tools/template_memory.py.

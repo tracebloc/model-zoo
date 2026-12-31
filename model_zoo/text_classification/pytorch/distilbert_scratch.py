@@ -19,6 +19,7 @@ from transformers import AutoModelForSequenceClassification, AutoConfig
 framework = "pytorch"
 main_class = "MyModel"
 category = "text_classification"
+license = "Apache-2.0"
 model_type = ""
 tokenizer_file = "distilbert_scratch_tokenizer.json"
 # Sized to train within the smallest client's memory: see tools/template_memory.py.

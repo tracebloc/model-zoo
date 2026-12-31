@@ -205,11 +205,22 @@ def test_a_target_that_drops_the_option_is_caught(tmp_path):
 def test_a_target_that_does_not_install_the_pinned_pytest_is_caught(tmp_path):
     findings, _ = _target_under(
         tmp_path,
-        "--disable-pip-version-check -r .github/requirements/test.txt",
-        "--disable-pip-version-check pytest",
+        "-r .github/requirements/test.txt -r .github/requirements/pytorch.txt\n",
+        "pytest -r .github/requirements/pytorch.txt\n",
     )
     assert findings == [
         "the weekly target does not install .github/requirements/test.txt into its venv"
+    ]
+
+
+def test_a_target_that_does_not_install_the_pinned_torch_is_caught(tmp_path):
+    findings, _ = _target_under(
+        tmp_path,
+        "-r .github/requirements/test.txt -r .github/requirements/pytorch.txt\n",
+        "-r .github/requirements/test.txt\n",
+    )
+    assert findings == [
+        "the weekly target does not install .github/requirements/pytorch.txt into its venv"
     ]
 
 

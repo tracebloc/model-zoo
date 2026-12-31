@@ -23,6 +23,10 @@ unset MAKEFLAGS MFLAGS MAKELEVEL PYTEST MUTATION_VENV
 PYTHON="${PYTHON:-python3}"
 
 REPO_ROOT=$(unset CDPATH; cd -- "$(dirname -- "$0")/../.." && pwd)
+# interpreter <PYTHON>: a relative path (`.venv/bin/python`) is one under the repo, and
+# this script leaves the repo; a bare name is found on PATH.
+interpreter() { case "$1" in /*) echo "$1" ;; */*) echo "$REPO_ROOT/$1" ;; *) echo "$1" ;; esac; }
+PYTHON=$(interpreter "$PYTHON")
 MAKEFILE="$REPO_ROOT/Makefile"
 fails=0
 check() { if [ "$1" = "$2" ]; then echo "  ok: $3"; else echo "  FAIL: $3 (got '$1', want '$2')"; fails=$((fails + 1)); fi; }
@@ -38,6 +42,10 @@ mkdir -p .github && cp "$REPO_ROOT/.github/install-hooks.mk" .github/
 
 # target <make arguments>: `ok` when make succeeds, else `fails`.
 target() { if make -s "$@" >out 2>&1; then echo ok; else echo fails; fi; }
+
+check "$(interpreter .venv/bin/python)" "$REPO_ROOT/.venv/bin/python" "a relative PYTHON is under the repo"
+check "$(interpreter /usr/bin/python3)" "/usr/bin/python3" "an absolute PYTHON is kept"
+check "$(interpreter python3)" "python3" "a bare PYTHON is found on PATH"
 
 # --- lint, with the real ruff ---
 mkdir -p model_zoo
