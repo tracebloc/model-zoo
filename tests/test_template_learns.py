@@ -26,7 +26,8 @@ prints the steps it took (``-rP``)::
 
 ``MODEL_ZOO_LEARN=I/N`` runs part I of N, as the ``template-learns`` CI job does. Without
 it only the small table and time-series templates run. A template above ``SIZE_LIMIT`` is
-skipped by name. ``NOT_LEARNING`` lists templates with an open bug here, each strict.
+skipped by name. ``NOT_LEARNING`` lists the templates with an open bug, each a strict
+expected failure.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ INDEX = ZOO / "index.v1.json"
 
 #: Below one half: a model that learns one of two rows, and nothing of the other, sits at 0.5.
 SHARE = 0.4
+FAILURE = "does not learn one tiny batch"
 #: Parameters. Above it a training step does not fit a CI runner's time and memory.
 SIZE_LIMIT = 300_000_000
 
@@ -62,9 +64,13 @@ LIGHT = (
 #: Per category, the rates to try in turn and the steps each one gets.
 RATES = {
     "keypoint_detection": ((3e-3, 1e-3, 1e-4, 1e-2), 500),
+    "masked_language_modeling": ((1e-4, 1e-3), 150),
     "object_detection": ((2e-4, 1e-3), 150),
     "semantic_segmentation": ((1e-3, 1e-4), 300),
+    "sentence_pair_classification": ((1e-4, 1e-3), 150),
+    "text_classification": ((1e-4, 1e-3), 150),
     "time_to_event_prediction": ((1e-2, 1e-3), 400),
+    "token_classification": ((1e-4, 1e-3), 150),
 }
 DEFAULT_RATES = ((1e-3, 1e-4, 3e-3), 150)
 #: The same for one template.
@@ -76,6 +82,8 @@ OWN_RATES = {
     "keypoint_detection/pytorch/shg_heatmap": ((1e-4, 1e-3), 300),
     # No region proposals and no anchors, so it is slow by design: 200 steps with two stages.
     "object_detection/pytorch/sparse_rcnn": ((1e-4,), 400),
+    # Its output sigmoid saturates at the detectors' rates.
+    "object_detection/pytorch/yolo_v1/model": ((1e-5,), 150),
     # Slow steps, and an open bug: without the sigmoid it names they learn in 6 and 16 steps.
     "semantic_segmentation/pytorch/mask2former": ((1e-4,), 40),
     "semantic_segmentation/pytorch/oneformer": ((1e-4,), 40),
@@ -103,12 +111,12 @@ OWN_SMALL = {
 #: A detector evaluates every this many steps: a decoded box needs a second forward pass.
 DETECTOR_EVERY = 5
 
-#: Templates that do not learn: the message they fail with, and their ticket. Strict.
-NOT_LEARNING: dict[str, tuple[str, str]] = {
-    "image_classification/pytorch/squeezenet": ("does not learn one tiny batch", "tracebloc/model-zoo#887"),
-    "keypoint_detection/pytorch/shg": ("does not learn one tiny batch", "tracebloc/model-zoo#899"),
-    "semantic_segmentation/pytorch/mask2former": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
-    "semantic_segmentation/pytorch/oneformer": ("does not learn one tiny batch", "tracebloc/model-zoo#891"),
+#: Templates that do not learn, each with its ticket. Strict: a fix has to take its line out.
+NOT_LEARNING = {
+    "image_classification/pytorch/squeezenet": "tracebloc/model-zoo#887",
+    "keypoint_detection/pytorch/shg": "tracebloc/model-zoo#899",
+    "semantic_segmentation/pytorch/mask2former": "tracebloc/model-zoo#891",
+    "semantic_segmentation/pytorch/oneformer": "tracebloc/model-zoo#891",
 }
 
 
@@ -142,9 +150,8 @@ def _params() -> list:
             size = f"{row['params'] / 1e6:.0f}M parameters, above the {SIZE_LIMIT / 1e6:.0f}M limit"
             marks.append(pytest.mark.skip(reason=f"{row['id']}: {size}"))
         if row["id"] in NOT_LEARNING:
-            message, bug = NOT_LEARNING[row["id"]]
-            error = pytest.RaisesExc(AssertionError, match=message)
-            marks.append(pytest.mark.xfail(raises=error, strict=True, reason=bug))
+            error = pytest.RaisesExc(AssertionError, match=FAILURE)
+            marks.append(pytest.mark.xfail(raises=error, strict=True, reason=NOT_LEARNING[row["id"]]))
         params.append(pytest.param(row, id=row["id"], marks=marks))
     return params
 
@@ -457,7 +464,7 @@ def assert_learns(torch, name: str, kind: str, build, problem_of, seed: int = 0)
             print(f"LEARNS {name} seed {seed}: {steps} of {limit} steps at rate {rate} ({len(tried)} failed)")
             return
         tried.append(f"rate {rate}: {lowest:.3g}, needs {bar:.3g}")
-    raise AssertionError(f"{name} does not learn one tiny batch in {limit} steps; {'; '.join(tried)}")
+    raise AssertionError(f"{name} {FAILURE} in {limit} steps; {'; '.join(tried)}")
 
 
 @pytest.mark.parametrize("row", _params())
@@ -545,5 +552,5 @@ def test_guard_passes_a_sound_model(tmp_path) -> None:
 
 @pytest.mark.parametrize("defect", DEFECTS)
 def test_guard_rejects_a_model_that(defect: str, tmp_path) -> None:
-    with pytest.raises(AssertionError, match="does not learn one tiny batch"):
+    with pytest.raises(AssertionError, match=FAILURE):
         _learn_toy(tmp_path, DEFECTS[defect])
