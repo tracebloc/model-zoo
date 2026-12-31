@@ -44,10 +44,7 @@ SERIES = ("time_series_classification", "time_series_forecasting")
 #: Too big for every torch job, though its category is light.
 HEAVY = {"time_series_forecasting/pytorch/timesfm"}
 
-KNOWN = {
-    "keypoint_detection/pytorch/sapiens": (r"a row's output moves by", "#847"),
-    "semantic_segmentation/pytorch/fcn": (r"output \(2, 2, 512, 512\)", "#848"),
-}
+KNOWN = {}
 
 
 def _id(path: pathlib.Path) -> str:

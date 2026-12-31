@@ -28,15 +28,24 @@ permissions:
 
 jobs:
   # `pytest tests/` deselects the mutation rows (tests/mutation_selection.py), so
-  # these three jobs run each guard's behaviour tests and not its rows. The rows
+  # these jobs run each guard's behaviour tests and not its rows. The rows
   # run weekly, through `make mutation-nightly` in mutation-nightly.yml.
+  #
+  # test-pytorch is split in shards so that none passes half of its limit. Which file
+  # runs where is worked out by `--shard` in tests/conftest.py; to add a shard, add the
+  # next number to the matrix. tests/test_ci_shards.py holds both.
   test-pytorch:
+    name: test-pytorch (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     timeout-minutes: 30
     runs-on: ubuntu-latest
     # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
     env:
       PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.test-pytorch
+      COVERAGE_FILE: .coverage.test-pytorch-${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -45,12 +54,12 @@ jobs:
           cache: pip
           cache-dependency-path: .github/requirements/pytorch.txt
       - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
-      - run: pytest tests/ -v
-      - name: Keep this job's coverage data for the coverage job
+      - run: pytest tests/ -v --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Keep this shard's coverage data for the coverage job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-test-pytorch
-          path: .coverage.test-pytorch
+          name: coverage-test-pytorch-${{ matrix.shard }}
+          path: .coverage.test-pytorch-${{ matrix.shard }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

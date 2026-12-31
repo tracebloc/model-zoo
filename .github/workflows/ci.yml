@@ -52,7 +52,7 @@ jobs:
   # is a collection error, not a skip. tests/test_forecasting_trainable.py runs the
   # SDK's forecasting Trainable check on every forecasting template the same way.
   # tests/test_template_predictions_stable.py runs its slow templates here too: it
-  # needs no SDK, but test-pytorch has no minutes to spare.
+  # needs no SDK, but no other job sets MODEL_ZOO_SDK_UPLOAD, which selects them.
   # tests/test_yolo_folder_losses.py holds the YOLO folder losses to targets the SDK builds.
   sdk-upload:
     timeout-minutes: 45
@@ -84,7 +84,7 @@ jobs:
   # tests/test_sdk_upload_from_clone.py's test_the_sdk_trains_every_template_of_its_family:
   # the pinned SDK's whole local upload check, so a training step through the
   # platform's own task handler, on every template of its TRAIN_FAMILIES. One shard
-  # per family, so no shard outlasts test-pytorch; sdk-upload above keeps the
+  # per family, so none comes near its limit; sdk-upload above keeps the
   # folder templates and the smallest template of each category.
   sdk-train:
     name: sdk-train (${{ matrix.family }})
