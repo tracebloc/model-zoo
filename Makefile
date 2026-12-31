@@ -154,8 +154,8 @@ test:
 # mutation-nightly: every mutation row and nothing else, and non-zero on any
 # failure: the entry .github/workflows/mutation-nightly.yml runs weekly. The rows
 # files come from .github/mutation-coverage.yml through tests/mutation_selection.py,
-# which also picks the rows inside them. The venv gets the pinned PyTorch set: the rows
-# of the seed tools load real weights.
+# which also picks the rows inside them. The venv gets the pinned PyTorch set: some rows
+# build small models, and fail without it.
 .PHONY: mutation-nightly
 mutation-nightly:
 	[ -x "$(MUTATION_VENV)/bin/python" ] || $(PYTHON) -m venv "$(MUTATION_VENV)"
