@@ -2,7 +2,7 @@
 """Mutation rows for ``tools/od_acceptance_sweep.py``.
 
 Two known-good states, each broken one change at a time, each asserting the finding by
-its text. ``run_experiment`` is run on a detector of 28 parameters, so those rows need
+its text. ``run_experiment`` is run on a small detector, so those rows need
 PyTorch: each imports it, and fails where it is missing. ``main`` is run on the real
 object detection templates with a recorded experiment for each, so no detector is built.
 """
@@ -207,6 +207,11 @@ def edit(**changes):
     return change
 
 
+NOT_XYXY = (
+    "prediction 0 boxes are not xyxy (x2<x1 or y2<y1); the metrics read them as xyxy pixels"
+)
+
+
 def drop_labels(predictions):
     del predictions[0]["labels"]
     return predictions
@@ -239,14 +244,11 @@ def drop_labels(predictions):
             edit(scores=lambda scores: scores * float("nan")),
             "prediction 0 scores hold a value that is not finite",
         ),
-        (
-            edit(boxes=lambda boxes: boxes.flip(1)),
-            "prediction 0 boxes are not xyxy (x2<x1 or y2<y1); the metrics read them as xyxy "
-            "pixels",
-        ),
+        (edit(boxes=lambda boxes: boxes[:, [2, 1, 0, 3]]), NOT_XYXY),
+        (edit(boxes=lambda boxes: boxes[:, [0, 3, 2, 1]]), NOT_XYXY),
     ],
     ids=["tuple", "dropped", "none", "no-labels", "width", "scores", "labels", "list",
-         "nan-score", "not-xyxy"],
+         "nan-score", "x2-below-x1", "y2-below-y1"],
 )
 def test_row_a_prediction_the_metrics_cannot_read_is_named(experiment, change, finding):
     experiment.payload = change
