@@ -1,4 +1,9 @@
-"""High-Resolution Network (direct regression). Maintains high-res representations throughout; state-of-the-art keypoint accuracy."""
+"""HRNet small: four 3x3 convolutions at full input resolution, averaged over the image, then one linear layer that predicts x, y and visibility per keypoint, ~1.6M params. Pick for a small first direct-regression model.
+
+Not the published HRNet (Sun et al., CVPR 2019), whose usual pose model has about
+28.5 million weights: this one has a single branch, no parallel resolutions and no
+pretrained weights, so do not expect that network's accuracy.
+"""
 import torch
 import torch.nn as nn
 

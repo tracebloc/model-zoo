@@ -1,4 +1,4 @@
-"""SurvTRACE (2022, mainstream by 2025). Transformer-based survival with competing-risks support; standard deep-survival baseline alongside DeepSurv/DeepHit. LayerNorm only → federated-safe.
+"""SurvTRACE-style transformer for survival: each feature is a token, and attention mixes them. One event type only, no competing risks. A deep-survival baseline alongside DeepSurv/DeepHit. LayerNorm only → federated-safe.
 
 The head predicts a probability mass over `num_durations` time bins and the model
 returns one risk score per row, shape (B, 1): minus the expected bin. The platform
