@@ -45,6 +45,7 @@ class MyModel(nn.Module):
         self.head_y = nn.Linear(256, num_feature_points * self.bins)
 
     def forward(self, x):
+        in_h, in_w = x.shape[-2:]
         x = self.stem(x)
         x = self.s1(x); x = self.s2(x); x = self.s3(x); x = self.s4(x)
         x = self.pool(x).flatten(1)
@@ -52,9 +53,10 @@ class MyModel(nn.Module):
         b = x.shape[0]
         lx = self.head_x(x).view(b, self.num_kp, self.bins)
         ly = self.head_y(x).view(b, self.num_kp, self.bins)
-        # Soft-argmax → normalized coords
+        # Soft-argmax in pixels of the input image, the frame of the platform's keypoint
+        # targets: the first bin is pixel 0, the last bin the last pixel.
         idx = torch.arange(self.bins, device=x.device, dtype=x.dtype) / (self.bins - 1)
         px = torch.softmax(lx, dim=-1); py = torch.softmax(ly, dim=-1)
-        xc = (px * idx).sum(-1); yc = (py * idx).sum(-1)
+        xc = (px * idx).sum(-1) * (in_w - 1); yc = (py * idx).sum(-1) * (in_h - 1)
         conf = (px.max(-1).values + py.max(-1).values) / 2
         return torch.stack([xc, yc, conf], dim=-1)
