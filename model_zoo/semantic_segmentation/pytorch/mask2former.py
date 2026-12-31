@@ -49,7 +49,8 @@ SEED_EXCLUDED_PREFIXES = ("model.class_predictor.", "model.criterion.")
 # Module-level metadata contract
 framework = "pytorch"
 main_class = "Mask2Former"
-license = "Apache-2.0"
+# The weights' licence. The authors release most of the code under MIT.
+license = "CC-BY-NC-4.0"
 image_size = 384
 batch_size = 4
 output_classes = 2
