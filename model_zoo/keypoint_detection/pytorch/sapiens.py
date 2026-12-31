@@ -23,6 +23,7 @@ Select LoRA-only fine-tuning in the training plan so federated averaging
 only syncs the adapter + the final regressor.
 """
 
+import torch
 import torch.nn as nn
 from transformers import AutoConfig, AutoModel
 
@@ -88,7 +89,8 @@ CONFIG = {
     "decoder_intermediate_size": 2048,
     "decoder_num_attention_heads": 16,
     "decoder_num_hidden_layers": 8,
-    "mask_ratio": 0.75,
+    # ViT-MAE hides this share of the patches on every pass, eval too: 0 keeps them all.
+    "mask_ratio": 0.0,
     "norm_pix_loss": False,
 }
 
@@ -102,7 +104,12 @@ class _SapiensWrapper(nn.Module):
         self.num_feature_points = num_feature_points
 
     def forward(self, pixel_values, *args, **kwargs):
-        out = self.backbone(pixel_values=pixel_values)
+        # Ascending noise keeps the patches in order: ViT-MAE shuffles them by random
+        # noise even when it masks none, so each pass would sum them in a new order.
+        n, _, height, width = pixel_values.shape
+        patch = self.backbone.config.patch_size
+        noise = torch.arange((height // patch) * (width // patch), device=pixel_values.device)
+        out = self.backbone(pixel_values=pixel_values, noise=noise.float().expand(n, -1))
         feat = out.last_hidden_state.mean(dim=1)
         coords = self.head(feat).view(-1, self.num_feature_points, 3)
         return coords
