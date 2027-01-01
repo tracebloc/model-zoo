@@ -118,10 +118,7 @@ OWN_SMALL = {
 DETECTOR_EVERY = 5
 
 #: Templates that do not learn, each with its ticket. Strict: a fix has to take its line out.
-NOT_LEARNING = {
-    "image_classification/pytorch/squeezenet": "tracebloc/model-zoo#887",
-    "keypoint_detection/pytorch/shg": "tracebloc/model-zoo#899",
-}
+NOT_LEARNING: dict[str, str] = {}
 
 
 def _rows() -> list[dict]:
