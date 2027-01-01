@@ -48,7 +48,6 @@ KNOWN_DEAD = {
     # Upstream transformers builds tensors its forward does not read at this
     # config (a level embedding, a trailing layernorm, a loss temperature).
     # Not the template's to fix; listed so a change upstream is noticed.
-    "semantic_segmentation/pytorch/mask2former.py": 3,
     "semantic_segmentation/pytorch/oneformer.py": 15,
     # ESM-2's contact head, which sequence classification does not read.
     "multi_label_text_classification/pytorch/esm2_35m.py": 2,

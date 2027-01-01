@@ -55,9 +55,7 @@ WIDTHS = {
 #: Templates whose width is pinned on purpose, and the error that shows it. Strict.
 FIXED_WIDTH = {
     # Seed weights carry position embeddings for one resolution.
-    "image_classification/pytorch/aimv2": RuntimeError,
     "image_classification/pytorch/eva_02": AssertionError,
-    "image_classification/pytorch/hiera": RuntimeError,
     "image_classification/pytorch/siglip2": RuntimeError,
     "image_classification/pytorch/vit": ValueError,
     "image_classification/pytorch/vit_b_16": AssertionError,

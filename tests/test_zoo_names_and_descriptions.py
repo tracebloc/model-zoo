@@ -186,7 +186,7 @@ def test_a_readme_line_with_another_name_is_found() -> None:
 
 
 def test_a_readme_link_to_an_unlisted_model_is_found() -> None:
-    row = "| [`segmenter.py`](pytorch/segmenter.py) | Pure transformer |"
+    row = "| [`segformer.py`](pytorch/segformer.py) | SegFormer-B0 |"
     assert _unlisted_links({"semantic_segmentation": row})
 
 
@@ -203,5 +203,6 @@ def test_a_rounded_size_passes() -> None:
 
 def test_one_model_under_two_names_is_found() -> None:
     pair = tuple(f"semantic_segmentation/pytorch/{name}" for name in ("segformer", "segmenter"))
-    trees = {id_: ast.parse((ZOO / f"{id_}.py").read_text(encoding="utf-8")) for id_ in pair}
+    archive = ROOT / "archive"
+    trees = {id_: ast.parse((archive / f"{id_}.py").read_text(encoding="utf-8")) for id_ in pair}
     assert _same_network(trees) == {pair}

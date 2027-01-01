@@ -69,7 +69,9 @@ _TEST_FILES = ("test_*.py", "*_test.py")
 SHARD_SECONDS = {
     "tests/test_od_torchvision_family_train_step.py": 260,
     "tests/test_template_parameters_eager.py": 180,
+    "tests/test_template_reference.py": 150,
     "tests/test_no_dead_parameters.py": 115,
+    "tests/test_template_masks.py": 115,
     "tests/test_yolov9_s.py": 95,
     "tests/test_yolov12_s.py": 90,
     "tests/test_model_contract.py": 85,
@@ -78,6 +80,7 @@ SHARD_SECONDS = {
     "tests/test_yolov10_s.py": 75,
     "tests/test_yolo11_s.py": 70,
     "tests/test_yolov8_s.py": 60,
+    "tests/test_template_learns.py": 15,
 }
 _OTHER_SECONDS = 5
 

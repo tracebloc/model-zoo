@@ -30,8 +30,11 @@ import pytest
 
 pytest.importorskip("sklearn")
 from sklearn.base import clone, is_classifier  # noqa: E402
+from sklearn.ensemble import RandomForestClassifier  # noqa: E402
+from sklearn.impute import SimpleImputer  # noqa: E402
 from sklearn.linear_model import LogisticRegression  # noqa: E402
 from sklearn.metrics import roc_auc_score  # noqa: E402
+from sklearn.model_selection import RepeatedStratifiedKFold  # noqa: E402
 from sklearn.pipeline import Pipeline  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
@@ -50,6 +53,9 @@ def _load(path):
 # --- the logistic template on a planted problem ---------------------------
 
 PLANTED = (0, 3, 7)
+SUBSAMPLES = 60
+#: Over seeds 0-9 of the planted table a correct report lets in 0 to 4 noise features.
+MAX_FALSE_FEATURES = 4
 
 
 def _planted(seed=0, n=240, p=200):
@@ -66,7 +72,7 @@ def _planted(seed=0, n=240, p=200):
 def planted_fit():
     mod = _load(LOGISTIC)
     X, y = _planted()
-    model = mod.StabilitySelectionClassifier(n_subsamples=60).fit(X, y)
+    model = mod.StabilitySelectionClassifier(n_subsamples=SUBSAMPLES).fit(X, y)
     return mod, X, y, model
 
 
@@ -81,6 +87,28 @@ def test_the_planted_features_rank_first_and_are_stable(planted_fit):
     stable = {row["index"] for row in report["stable_set"]}
     assert set(PLANTED) <= stable
     assert {row["feature"] for row in report["stable_set"]} == {f"x{i}" for i in stable}
+
+
+def test_the_stable_set_holds_few_noise_features(planted_fit):
+    _, _, _, model = planted_fit
+    stable = {row["index"] for row in model.get_stability_report()["stable_set"]}
+    assert len(stable - set(PLANTED)) <= MAX_FALSE_FEATURES, sorted(stable)
+
+
+def test_every_requested_subsample_is_counted(planted_fit):
+    _, X, _, model = planted_fit
+    method = model.get_stability_report()["method"]
+    assert (method["subsamples"], method["subsample_size"]) == (SUBSAMPLES, len(X) // 2)
+
+
+def test_every_stability_is_a_share(planted_fit):
+    _, _, _, model = planted_fit
+    report = model.get_stability_report()
+    shares = {
+        row["feature"]: (row["stability"], *row["share_by_penalty"]) for row in report["stability"]
+    }
+    assert {name: row for name, row in shares.items() if not 0 <= min(row) <= max(row) <= 1} == {}
+    assert all(0 <= row["stability"] <= 1 for row in report["stable_set"])
 
 
 def test_the_report_covers_every_feature_and_derives_the_stable_set(planted_fit):
@@ -356,6 +384,42 @@ def forest_fit():
     )
     X, y = _forest_data()
     return mod, X, model.fit(X, y)
+
+
+def test_every_forest_selection_frequency_is_a_share(forest_fit):
+    _, X, model = forest_fit
+    features = model.get_stability_report()["features"]
+    frequency = {row["feature_index"]: row["selection_frequency"] for row in features}
+    assert len(frequency) == X.shape[1]
+    assert {i: share for i, share in frequency.items() if not 0 <= share <= 1} == {}
+
+
+def test_the_forest_report_is_the_mean_over_the_folds():
+    """Every fold is fitted again here, outside the template, and averaged by numpy."""
+    X, y = _forest_data(n_per=10, p=4)
+    forest = RandomForestClassifier(n_estimators=5, random_state=0)
+    model = _load(FOREST).StabilityFeatureSelector(
+        base_estimator=forest, n_splits=2, n_repeats=2, random_state=0
+    )
+    features = model.fit(X, y).get_stability_report()["features"]
+
+    importances = []
+    folds = RepeatedStratifiedKFold(n_splits=2, n_repeats=2, random_state=0)
+    for train, _ in folds.split(X, y):
+        steps = (SimpleImputer(strategy="median"), StandardScaler(), clone(forest))
+        fold = Pipeline(list(zip(("impute", "scale", "forest"), steps))).fit(X[train], y[train])
+        importances.append(fold.named_steps["forest"].feature_importances_)
+    assert len(importances) == 4
+    assert not np.allclose(importances[0], importances[1]), "one fold would do for the mean"
+
+    by_index = sorted(features, key=lambda row: row["feature_index"])
+    np.testing.assert_allclose(
+        [row["mean_effect"] for row in by_index], np.mean(importances, axis=0)
+    )
+    kept = np.array(importances) > 1 / X.shape[1]
+    np.testing.assert_allclose(
+        [row["selection_frequency"] for row in by_index], kept.mean(axis=0)
+    )
 
 
 def test_the_fitted_forest_pickles_as_a_plain_sklearn_pipeline(forest_fit):

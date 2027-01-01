@@ -177,8 +177,8 @@ hardware that has them. (internal ref) established that conversion for
 ``masked_language_modeling/pytorch/relative_position_mlm.py``; this is the
 second template in the zoo to adopt it, and — to be accurate about the state of
 the repo rather than implying a rule — it is **not** a repo-wide requirement
-today: four other templates (``vitpose``, ``vitpose_plus``, ``mask2former``,
-``oneformer``) still compute attention by hand, and ``CLAUDE.md`` states no
+today: three other templates (``vitpose``, ``vitpose_plus``, ``oneformer``)
+still compute attention by hand, and ``CLAUDE.md`` states no
 requirement. It is adopted here because the
 conversion is provably numerics-neutral for this block, and (internal ref)'s own
 acceptance bar — run the pre-conversion formula and the SDPA path on the same
