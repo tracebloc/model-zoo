@@ -1,6 +1,6 @@
-# Coverage of the zoo's code by `pytest tests/`, combined across ci.yml's test jobs.
+# Coverage of the zoo's code by `pytest tests/`, combined across tests.yml's test jobs.
 #
-# Each pytest job in ci.yml records its own data file (COVERAGE_FILE), and the
+# Each pytest job in tests.yml records its own data file (COVERAGE_FILE), and the
 # `coverage` job combines them and reports the total against `fail_under` below.
 # One framework env measures only its own templates, so a local run reads lower
 # than CI's combined figure: the floor is CI's number.

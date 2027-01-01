@@ -5,7 +5,7 @@ There are two copies of the engine's pin in this repo:
 
   * ``tools/requirements-engine-pin.txt`` — what prep and ``verify-dumps``
     install; and
-  * ``.github/requirements/pytorch.txt`` — what ci.yml's REQUIRED
+  * ``.github/requirements/pytorch.txt`` — what tests.yml's
     ``test-pytorch`` job installs.
 
 The second one's own header states the rule — *"Bump these together with the

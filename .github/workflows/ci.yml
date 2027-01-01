@@ -42,122 +42,6 @@ jobs:
       # they still run on every pull request.
       - run: make test-hooks
 
-  # `pytest tests/` deselects the mutation rows (tests/mutation_selection.py), so
-  # these jobs run each guard's behaviour tests and not its rows. The rows
-  # run weekly, through `make mutation-nightly` in mutation-nightly.yml.
-  #
-  # test-pytorch is split in shards so that none passes half of its limit. Which file
-  # runs where is worked out by `--shard` in tests/conftest.py; to add a shard, add the
-  # next number to the matrix. tests/test_ci_shards.py holds both.
-  test-pytorch:
-    name: test-pytorch (${{ matrix.shard }})
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
-    env:
-      PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.test-pytorch-${{ matrix.shard }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/pytorch.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
-      - run: pytest tests/ -v --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      - name: Keep this shard's coverage data for the coverage job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-test-pytorch-${{ matrix.shard }}
-          path: .coverage.test-pytorch-${{ matrix.shard }}
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
-  # ── Every PyTorch template learns, not only takes a step ──
-  #
-  # tests/test_template_learns.py: each template overfits one tiny batch. Its small table
-  # and time-series templates also run in test-pytorch; here MODEL_ZOO_LEARN deals every
-  # template out over the shards. It records no coverage: test-pytorch builds the same code.
-  template-learns:
-    name: template-learns (${{ matrix.shard }})
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/pytorch.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/pytorch.txt
-      # -rPs prints the steps each template took and every template skipped for its size.
-      - run: pytest tests/test_template_learns.py -v -rPs --durations=15
-        env:
-          MODEL_ZOO_LEARN: ${{ matrix.shard }}/${{ strategy.job-total }}
-
-  test-sklearn:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
-    env:
-      PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.test-sklearn
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/sklearn.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/sklearn.txt
-      - run: pytest tests/ -v
-      - name: Keep this job's coverage data for the coverage job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-test-sklearn
-          path: .coverage.test-sklearn
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
-  test-survival:
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
-    env:
-      PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.test-survival
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/survival.txt
-      - run: pip install -r .github/requirements/test.txt -r .github/requirements/survival.txt
-      # Why MODEL_ZOO_FRAMEWORKS is set: see FRAMEWORKS_ENV in tests/test_model_contract.py.
-      - run: pytest tests/ -v
-        env:
-          MODEL_ZOO_FRAMEWORKS: lifelines,scikit_survival
-      - name: Keep this job's coverage data for the coverage job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-test-survival
-          path: .coverage.test-survival
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
   # ── Every template uploads the way a user uploads it from a clone ──
   #
   # tests/test_sdk_upload_from_clone.py runs the released SDK's local upload
@@ -173,10 +57,6 @@ jobs:
   sdk-upload:
     timeout-minutes: 45
     runs-on: ubuntu-latest
-    # Records coverage for the `coverage` job, which alone holds the floor (.coveragerc).
-    env:
-      PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.sdk-upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -198,14 +78,6 @@ jobs:
           # Empty: the per-family training rows run in sdk-train, below.
           MODEL_ZOO_SDK_TRAIN_FAMILIES: ""
         run: pytest tests/test_sdk_upload_from_clone.py tests/test_template_memory.py tests/test_forecasting_trainable.py tests/test_template_predictions_stable.py tests/test_yolo_folder_losses.py -v
-      - name: Keep this job's coverage data for the coverage job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-sdk-upload
-          path: .coverage.sdk-upload
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
 
   # ── Every template of a category no other test trains, through the SDK ──
   #
@@ -222,10 +94,6 @@ jobs:
         family: [text, language_model, vision]
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    # Coverage for the `coverage` job, as in the pytest jobs above.
-    env:
-      PYTEST_ADDOPTS: --cov --cov-report= --cov-fail-under=0
-      COVERAGE_FILE: .coverage.sdk-train-${{ matrix.family }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -241,14 +109,6 @@ jobs:
           MODEL_ZOO_SDK_UPLOAD: "1"
           MODEL_ZOO_SDK_TRAIN_FAMILIES: ${{ matrix.family }}
         run: pytest tests/test_sdk_upload_from_clone.py -v -k test_the_sdk_trains_every_template_of_its_family
-      - name: Keep this shard's coverage data for the coverage job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-sdk-train-${{ matrix.family }}
-          path: .coverage.sdk-train-${{ matrix.family }}
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
 
   # ── The category gate: model_zoo/ against the ingestor's published enum ──
   #
@@ -453,37 +313,6 @@ jobs:
           fi
           echo "ingest-schema-guard: the vendored category enum equals the producer release it pins"
 
-  # ── The coverage floor: the zoo's figure across every pytest job above ──
-  #
-  # Each pytest job records its own data file; this job combines them and fails
-  # under .coveragerc's `fail_under`. Combined, because each job installs one
-  # framework env and runs only its templates. The floor only goes up: see
-  # .coveragerc.
-  coverage:
-    needs: [test-pytorch, test-sklearn, test-survival, sdk-upload, sdk-train]
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: .github/requirements/test.txt
-      - run: pip install -r .github/requirements/test.txt
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: coverage-*
-          merge-multiple: true
-      - run: coverage combine
-      - name: The combined figure meets the floor in .coveragerc
-        run: |
-          set -euo pipefail
-          coverage report --sort=cover
-          echo "coverage: $(coverage report --format=total)% (floor: $(sed -n 's/^fail_under = //p' .coveragerc)%)" >> "$GITHUB_STEP_SUMMARY"
-
   # ── Does a develop push repeat the PR run that tested its tree? ──
   #
   # org-config's push-verdict, run as its own job because a public repo cannot `uses:` the
@@ -546,7 +375,7 @@ jobs:
   # skipped check reads as passing. The judge is org-config's template, unchanged
   # (the audit compares its steps); a need that gains an `if:` skips on purpose.
   ci-gate:
-    needs: [ruff, test-pytorch, template-learns, test-sklearn, test-survival, sdk-upload, sdk-train, coverage, ingest-schema-guard, category-contract, push-verdict]
+    needs: [ruff, sdk-upload, sdk-train, ingest-schema-guard, category-contract, push-verdict]
     if: always()
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5

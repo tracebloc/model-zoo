@@ -1,7 +1,8 @@
 """CI's `test-pytorch` shards run every test file exactly once, and nothing reads a part.
 
-The split is `--shard` in tests/conftest.py; the jobs are in .github/workflows/ci.yml.
-`template-learns` is split too, by template: tests/test_template_learns.py.
+The split is `--shard` in tests/conftest.py; the shards and the `coverage` job that
+combines them are in .github/workflows/tests.yml, ci-gate in .github/workflows/ci.yml.
+`template-learns`, in tests.yml too, is split by template: tests/test_template_learns.py.
 """
 
 import re
@@ -11,8 +12,9 @@ import pytest
 import workflow_text as wf
 from test_mutation_selection import REPO_ROOT, _collect, _tree
 
+TESTS = (REPO_ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
 CI = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-JOB = wf.strip_comments(wf.job_block(CI, "test-pytorch"))
+JOB = wf.strip_comments(wf.job_block(TESTS, "test-pytorch"))
 
 
 def _shards(job: str = JOB) -> list[int]:
@@ -21,8 +23,8 @@ def _shards(job: str = JOB) -> list[int]:
     return [int(n) for n in found[0].split(",")]
 
 
-def _needs(job: str) -> set[str]:
-    found = re.findall(r"^    needs: \[(.+)\]$", wf.job_block(CI, job), re.MULTILINE)
+def _needs(job: str, workflow: str = TESTS) -> set[str]:
+    found = re.findall(r"^    needs: \[(.+)\]$", wf.job_block(workflow, job), re.MULTILINE)
     assert len(found) == 1, f"{job} has no single `needs: [...]` list"
     return set(found[0].split(", "))
 
@@ -79,7 +81,7 @@ def test_ci_runs_every_shard_and_keeps_each_shards_coverage_apart():
 
 
 def test_ci_trains_every_part_of_the_templates():
-    job = wf.strip_comments(wf.job_block(CI, "template-learns"))
+    job = wf.strip_comments(wf.job_block(TESTS, "template-learns"))
     assert _shards(job) == list(range(1, len(_shards(job)) + 1))
     assert "      - run: pytest tests/test_template_learns.py -v -rPs --durations=15\n" in job
     assert "          MODEL_ZOO_LEARN: ${{ matrix.shard }}/${{ strategy.job-total }}" in job
@@ -88,12 +90,12 @@ def test_ci_trains_every_part_of_the_templates():
 
 def test_coverage_combines_every_job_that_records_it():
     recording = {
-        job for job in wf.jobs(CI) if "COVERAGE_FILE:" in wf.strip_comments(wf.job_block(CI, job))
+        job for job in wf.jobs(TESTS) if "COVERAGE_FILE:" in wf.strip_comments(wf.job_block(TESTS, job))
     }
     assert "test-pytorch" in recording
     assert _needs("coverage") == recording
-    assert "          pattern: coverage-*\n" in wf.job_block(CI, "coverage")
+    assert "          pattern: coverage-*\n" in wf.job_block(TESTS, "coverage")
 
 
 def test_ci_gate_needs_every_other_job():
-    assert _needs("ci-gate") == set(wf.jobs(CI)) - {"ci-gate"}
+    assert _needs("ci-gate", CI) == set(wf.jobs(CI)) - {"ci-gate"}
