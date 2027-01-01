@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/naming-guard.yml`
-# (blob 77924ad2a14ee3b88e6e37860ef73ce7cc7b097e) folded with the private source repo's own caller of it,
+# (blob 692a628f8b079ed5ce973d7a4c1f0ec67e6b37e7) folded with the private source repo's own caller of it,
 # job `naming` of `.github/workflows/ci.yml` with that file's `on:` and
 # `permissions:` (blob 916e70428b7ecbaf72722e1d914397f1832885a1 of those lines; its
 # `concurrency:` is one group for every job it runs, so it is not
@@ -216,8 +216,11 @@ jobs:
         with:
           python-version-file: .org-config-tools/.python-version
 
-      # PyYAML, pinned: the canon is YAML, and the script refuses without it.
+      # PyYAML, pinned: the canon is YAML, and the script refuses without it. The working
+      # directory is the PR's checkout: without PYTHONSAFEPATH a `pip.py` there runs instead of pip.
       - name: Install PyYAML for the canon read
+        env:
+          PYTHONSAFEPATH: "1"
         run: python -m pip install --quiet --disable-pip-version-check 'pyyaml==6.0.2'
 
       # `--repo` is this repository's name, for the canon's per-repo scopes (`repos:`,

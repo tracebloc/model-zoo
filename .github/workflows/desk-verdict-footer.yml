@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/desk-verdict-footer.yml`
 # (blob e51eb76f91bf30c9a55d5d88a26fbd4c811ba49c) folded with the private source repo's own caller of it,
-# `.github/workflows/desk-verdict-footer-caller.yml` (blob 83b146e5e6e5f4bc2320aad39bfc0d2974e3f140), for a PUBLIC repo: GitHub lets a
+# `.github/workflows/desk-verdict-footer-caller.yml` (blob 450a3ce7c0b702475319ed2da75577b7c0b57ffb), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
 # reusable's jobs inline -- the triggers are the caller's; every `inputs.*` is

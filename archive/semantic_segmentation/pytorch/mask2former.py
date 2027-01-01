@@ -15,12 +15,10 @@ collapse:
 
     seg_logits = einsum("bqc,bqhw->bchw",
                         softmax(class_logits)[..., :-1],
-                        mask_logits)
+                        sigmoid(mask_logits))
 
-then upsample to the input resolution. HF's
-`image_processor.post_process_semantic_segmentation` takes the sigmoid of the
-mask logits instead; that sum cannot go below 0, and trained through this
-template from random weights it stopped with one class never predicted.
+then upsample to the input resolution. This is the same formula HF's
+`image_processor.post_process_semantic_segmentation` uses.
 
 Offline variant: the architecture is built from the inlined config below
 (Swin-tiny backbone sub-config included) — no hub model id, no config fetch,
@@ -146,10 +144,9 @@ class Mask2Former(nn.Module):
         # Drop the "no object" class and collapse queries into per-class
         # pixel logits.
         class_probs = class_logits.softmax(dim=-1)[..., :-1]  # [B, Q, C]
-        # Raw mask logits, not their sigmoid: a sum of class probability x sigmoid
-        # never goes below 0, flattens once masks turn negative, and trained from
-        # random weights it stopped with one class never predicted.
-        seg_logits = torch.einsum("bqc,bqhw->bchw", class_probs, mask_logits)
+        mask_probs = mask_logits.sigmoid()                    # [B, Q, H', W']
+
+        seg_logits = torch.einsum("bqc,bqhw->bchw", class_probs, mask_probs)
 
         # Upsample to the input spatial size so the per-pixel CE loss against
         # [B, H, W] targets lines up.

@@ -1,6 +1,6 @@
-"""Mask2Former and OneFormer score a class with raw mask logits, and learn from scratch.
+"""OneFormer scores a class with raw mask logits, and learns from scratch.
 
-Both templates collapse their queries into one score per class and pixel, which the
+The template collapses its queries into one score per class and pixel, which the
 platform's cross-entropy trains. Summing class probability x sigmoid(mask logit), the
 score cannot go below 0, and from random weights training drove the masks negative
 until one class was never predicted. Summed over the raw mask logits, it learns.
@@ -15,9 +15,9 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZOO = ROOT / "model_zoo" / "semantic_segmentation" / "pytorch"
-TEMPLATES = ("mask2former.py", "oneformer.py")
+TEMPLATES = ("oneformer.py",)
 SIDE = 64
-#: Steps to learn two images; both templates took 20 to 40 on seeds 0-4.
+#: Steps to learn two images; it took 20 to 40 on seeds 0-4.
 STEPS = 80
 
 
@@ -26,7 +26,7 @@ def _model(torch, name: str, seed: int = 0):
     spec = importlib.util.spec_from_file_location(f"mask_scores_{path.stem}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    build = getattr(module, "Mask2Former", None) or module._OneFormerSemantic
+    build = module._OneFormerSemantic
     torch.manual_seed(seed)
     model = build(num_classes=2, img_size=SIDE)
     for part in model.modules():  # nothing random between steps

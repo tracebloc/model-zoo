@@ -180,8 +180,9 @@ def test_row_a_declaration_the_index_cannot_read_is_named(tool, template, old, n
         tool.main(["--check"])
 
 
-def test_row_an_unlisted_id_with_no_template_is_named(tool):
-    (victim,) = tool.UNLISTED
+def test_row_an_unlisted_id_with_no_template_is_named(tool, monkeypatch):
+    victim = RESNET
+    monkeypatch.setattr(tool, "UNLISTED", {victim: "why"})
     path = tool.MODEL_ROOT / f"{victim}.py"
     path.unlink()
     assert not path.exists()
@@ -190,7 +191,12 @@ def test_row_an_unlisted_id_with_no_template_is_named(tool):
 
 
 def test_row_an_unlisted_template_taken_off_the_list_needs_a_row(tool, monkeypatch):
-    (victim,) = tool.UNLISTED
+    victim = RESNET
+    index = json.loads(tool.INDEX_PATH.read_text(encoding="utf-8"))
+    index["templates"] = [row for row in index["templates"] if row["id"] != victim]
+    tool.INDEX_PATH.write_text(json.dumps(index), encoding="utf-8")
+    monkeypatch.setattr(tool, "UNLISTED", {victim: "why"})
+    assert victim not in {tool.template_id(path) for path, _ in tool.listed(tool.discover())}
     monkeypatch.setattr(tool, "UNLISTED", {})
     assert (tool.MODEL_ROOT / f"{victim}.py").is_file()
     with pytest.raises(RuntimeError, match=rf"^{victim} is new and needs pytorch "):
