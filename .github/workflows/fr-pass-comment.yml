@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/fr-pass-comment.yml`
-# (blob 28399c3229203d71fe13e4f22d05942fca7e1b6c) folded with the private source repo's caller TEMPLATE for it,
+# (blob fe1ca17ed301a974a78aae9a93cde9d99a73effc) folded with the private source repo's caller TEMPLATE for it,
 # `.github/caller-templates/fr-pass-comment-caller.yml` (blob f6565f6da81cf102a81d92c933624931ef5df6d3), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
@@ -87,7 +87,7 @@ on:
 # `default_workflow_permissions: read`, and a called workflow can only narrow the
 # caller's token, never widen it, so a `permissions: issues: write` here would be
 # silently ineffective -- which is how the 👍/👎 reaction once 403'd on every run
-# ((internal ref)). All writes use the App token the first step mints, and there is
+# ((internal ref)). All writes use the App tokens the job mints, and there is
 # no GITHUB_TOKEN fallback on them: it would be dead code logging a misleading retry.
 permissions:
   contents: read
@@ -117,28 +117,28 @@ jobs:
     runs-on: ubuntu-slim  # runner: hosted (ubuntu-slim)
     timeout-minutes: 5
     steps:
-      # Authenticates as the tracebloc-release-train App ((internal ref)), ORG-scoped
-      # by `owner:` (a repo-scoped token cannot reach an org ProjectV2), with no
+      # THE THREAD TOKEN, for this repository only ((internal ref)): the checks' reads and
+      # the 👍/👎 and note, which a refused commenter gets too. The board grant is not
+      # here: `board-token` is minted after `assess` clears the request.
+      # Authenticates as the tracebloc-release-train App ((internal ref)), with no
       # fallback to a PAT (it would let a broken App path look like a working migration).
       # Three attempts, each run only after the one before failed: the action
       # retries HTTP 5xx only. mint-scope.py holds the rule.
       - name: Mint an installation token
         id: app-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          # LEAST PRIVILEGE, DERIVED FROM THIS JOB'S OWN CALLS ((internal ref)).
-          # Two steps share this token and between them make seven calls; this is the
-          # union, with the permission each one documents:
+          repositories: ${{ github.event.repository.name }}
+          # LEAST PRIVILEGE, DERIVED FROM THE CALLS OF THE TWO STEPS THAT USE IT
+          # ((internal ref)), with the permission each one documents:
           #
           #   GET repos/{r}/collaborators/{u}/permission   Metadata read (implicit)
           #   GET repos/{r}/pulls/{n}                      PRs read
           #   GET repos/{r}/issues/{n}/events              Issues read (PRs read on a PR)
-          #   organization().projectV2 + item Status read   projects read
-          #   updateProjectV2ItemFieldValue                projects WRITE
           #   POST issues/comments/{id}/reactions          Issues write AND PRs write
           #   POST issues/{n}/comments                     Issues write (or PRs write)
           #
@@ -154,30 +154,29 @@ jobs:
           # reads or writes repository content, so contents drops.
           permission-issues: write
           permission-pull-requests: write
-          permission-organization-projects: write
       - name: Mint an installation token, retry 1
         id: app-token-try2
         if: steps.app-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-issues: write
           permission-pull-requests: write
-          permission-organization-projects: write
       - name: Mint an installation token, retry 2
         id: app-token
         if: steps.app-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-issues: write
           permission-pull-requests: write
-          permission-organization-projects: write
 
       # THE SHARED GraphQL GUARD, `scripts/lib/graphql-read.sh`, is sourced by the
       # step below after this checkout -- the three steps every reusable makes
@@ -187,7 +186,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: org-config-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -198,7 +197,7 @@ jobs:
         id: org-config-token-try2
         if: steps.org-config-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -208,7 +207,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
         if: steps.org-config-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -246,12 +245,10 @@ jobs:
           path: .org-config-tools
           persist-credentials: false
 
-      - name: Decide the outcome and advance the card
+      - name: Decide whether the card may move
         id: assess
         env:
           GH_TOKEN: ${{ steps.app-token-try1.outputs.token || steps.app-token-try2.outputs.token || steps.app-token.outputs.token }}
-          ORG: ${{ 'tracebloc' }}
-          PROJECT_NUMBER: ${{ 2 }}
           ALLOW_SELF_SIGNOFF: ${{ true }}
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
@@ -271,9 +268,6 @@ jobs:
           BOARD_URL: ${{ github.server_url }}/orgs/${{ 'tracebloc' }}/projects/${{ 2 }}
         run: |
           set -euo pipefail
-          # selftest:graphql-read-start  (the ONE line every GraphQL step carries; the function is scripts/lib/graphql-read.sh)
-          . .org-config-tools/scripts/lib/graphql-read.sh
-          # selftest:graphql-read-end
 
           RESULT_FILE="$RUNNER_TEMP/fr-pass.result"
           NOTE_FILE="$RUNNER_TEMP/fr-pass.note.md"
@@ -674,6 +668,101 @@ jobs:
           fi
           # selftest:fr-hold-release-end
 
+          # Every check passed: only now is the board token minted, for the next step.
+          decide cleared
+
+      # THE BOARD TOKEN, minted only once `assess` cleared the request ((internal ref)), so a
+      # refused comment never holds it. Scoped to this repository: the board is an org grant,
+      # and add-to-kanban.yml writes cards with a token scoped the same way.
+      # Three attempts, each run only after the one before failed: the action
+      # retries HTTP 5xx only. mint-scope.py holds the rule.
+      - name: Mint the board token
+        id: board-token-try1
+        if: steps.assess.outputs.result == 'cleared'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          # DERIVED FROM THE NEXT STEP'S CALLS ((internal ref)):
+          #   organization().projectV2 + item Status read      projects read
+          #   repository.issue|pullRequest(n).projectItems     Issues / PRs read
+          #   updateProjectV2ItemFieldValue                    projects WRITE
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint the board token, retry 1
+        id: board-token-try2
+        if: steps.board-token-try1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Mint the board token, retry 2
+        id: board-token
+        if: steps.board-token-try2.outcome == 'failure'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+
+      - name: Advance the card
+        id: advance
+        if: steps.assess.outputs.result == 'cleared'
+        env:
+          GH_TOKEN: ${{ steps.board-token-try1.outputs.token || steps.board-token-try2.outputs.token || steps.board-token.outputs.token }}
+          ORG: ${{ 'tracebloc' }}
+          PROJECT_NUMBER: ${{ 2 }}
+          REPO_FULL: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BOARD_URL: ${{ github.server_url }}/orgs/${{ 'tracebloc' }}/projects/${{ 2 }}
+        run: |
+          set -euo pipefail
+          # selftest:graphql-read-start  (the ONE line every GraphQL step carries; the function is scripts/lib/graphql-read.sh)
+          . .org-config-tools/scripts/lib/graphql-read.sh
+          # selftest:graphql-read-end
+
+          # The same outcome files and contract as `assess`: the report step reads this
+          # step's `result` first, so an unplanned exit here still reports.
+          RESULT_FILE="$RUNNER_TEMP/fr-pass.result"
+          NOTE_FILE="$RUNNER_TEMP/fr-pass.note.md"
+          : > "$RESULT_FILE"
+          : > "$NOTE_FILE"
+          FENCE='```'
+          publish() {
+            if [ ! -s "$RESULT_FILE" ]; then
+              printf 'internal-error' > "$RESULT_FILE"
+              printf '%s\n' \
+                "⚠️ \`/fr-pass\` failed before it could move the card, so the card was **not** moved." \
+                "" \
+                "This is a bug in the handler, not something you did. Run log: $RUN_URL" > "$NOTE_FILE"
+            fi
+            echo "result=$(cat "$RESULT_FILE")" >> "$GITHUB_OUTPUT"
+          }
+          trap publish EXIT
+          decide() {
+            printf '%s' "$1" > "$RESULT_FILE"
+            shift
+            if [ "$#" -gt 0 ]; then
+              printf '%s\n' "$@" > "$NOTE_FILE"
+            fi
+          }
+
           # ----------------------------------------- 4. resolve the board item
           REPO_NAME="${REPO_FULL#*/}"
 
@@ -911,15 +1000,23 @@ jobs:
           REPO_FULL: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
-          RESULT: ${{ steps.assess.outputs.result }}
-          FROM: ${{ steps.assess.outputs.from }}
-          TO: ${{ steps.assess.outputs.to }}
+          RESULT: ${{ steps.advance.outputs.result || steps.assess.outputs.result }}
+          FROM: ${{ steps.advance.outputs.from }}
+          TO: ${{ steps.advance.outputs.to }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
 
           NOTE_FILE="$RUNNER_TEMP/fr-pass.note.md"
           OUTCOME="${RESULT:-}"
+          # `cleared` alone means the checks passed and the board step never ran: no token.
+          if [ "$OUTCOME" = "cleared" ]; then
+            OUTCOME="internal-error"
+            printf '%s\n' \
+              "⚠️ \`/fr-pass\` passed its checks but could not get a token for the board, so the card was **not** moved." \
+              "" \
+              "Re-comment \`/fr-pass\` to retry. Run log: $RUN_URL" > "$NOTE_FILE"
+          fi
           if [ -z "$OUTCOME" ]; then
             # The step above produced no output at all — it was cancelled, or it
             # died before its EXIT trap could run. Still report something.
@@ -1045,7 +1142,7 @@ jobs:
       - name: Mint an actions token for org-config (to ask the bug-fix sweep for a pass)
         id: sweep-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -1056,7 +1153,7 @@ jobs:
         id: sweep-token-try2
         if: steps.sweep-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -1067,7 +1164,7 @@ jobs:
         id: sweep-token
         if: steps.sweep-token-try2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}

@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/desk-dispatch.yml`
-# (blob 0502b02d50dbdb42a427f9f91889223e2b222d9e) folded with the private source repo's own caller of it,
+# (blob fc34f1eb497c0e4c8c6f039aa735be752aa04e42) folded with the private source repo's own caller of it,
 # `.github/workflows/desk-dispatch-caller.yml` (blob 6f7c3ee0046d7c8738157e0cd90c3668f8476895), for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
@@ -67,7 +67,7 @@
 #   WITH THE DESK OWNERS ((internal ref); `desk-routines`): each PR has ONE
 # owner, a claude.ai account with its own routine or routines, and that owner is the
 # reviewer whose routines fire; `reviewer` stays the account CODEOWNERS requests, whose
-# standing request a rotation owner answers (`desk_owner` in scripts/desk-dispatch.py).
+# standing request a rotation owner answers (`desk_owner` in scripts/desk/events/selection.py).
 #
 # WHAT IT FIRES ON (the decision lives in scripts/desk-dispatch.py, tested offline).
 # A review's event is a FINISHED COMMIT, and a requeue's is a PR leaving the merge path
@@ -119,7 +119,7 @@
 # check on a PR, so nothing fires until the head is green; Cursor Bugbot's own
 # check is part of the rollup (its pending holds the head wherever it runs) and
 # review latency becomes CI latency, by design. What "green" means is
-# `head_state()` in scripts/desk-dispatch.py, shared with the sweep: every CI
+# `head_state()` in scripts/desk/primitives/checks.py, shared with the sweep: every CI
 # check run and commit status terminal and none red,
 # the dispatchers' own `... / dispatch` runs and `desk / verdict-footer` excluded
 # ((internal ref) D138); `mergeable_state` is read for `dirty` only.
@@ -158,7 +158,8 @@
 # step 4). A review event while a live claim is on the PR is skipped (the sweep
 # catches up); a claim past its window is a dead session's, which the next session
 # recovers. A fire that starts no session gives it back, owner-checked
-# (`take_desk_claim` / `release_session_claim` in scripts/desk-dispatch.py).
+# (`take_desk_claim` in scripts/desk/events/dispatch.py, `release_session_claim` in
+# scripts/desk/primitives/claims.py).
 #
 # FAIL CLOSED. An unreadable event, an unreadable reviews/events read, an empty
 # fire URL or token when there is work to do, or a fire the routine refuses are
@@ -289,7 +290,7 @@ jobs:
     # a promotion branch; `release-train/` rather than `release-train/to-` because
     # the train owns that namespace. BOTH HALVES SPELL `is_promo` EXACTLY --
     # `(release-train/* OR hotfix-backmerge/*) AND base in (staging, main, master)`
-    # in scripts/desk-dispatch.py -- and the selftests' `assert_promotion_guard`
+    # in scripts/desk/primitives/skips.py -- and the selftests' `assert_promotion_guard`
     # (callershape) evaluates THIS expression over every (head, base)
     # of its matrix against the real `is_promo`. An event shape carrying neither
     # ref yields nulls and the job RUNS: a wasted minute beats an unreviewed PR.
@@ -299,7 +300,7 @@ jobs:
     # a PR-metadata check (caller-drift's METADATA_WORKFLOWS: they re-run on edits, labels
     # and reviews, and the head the desk reads carries their verdict anyway), Cursor
     # Bugbot's suite (app slug `cursor`), or a `pull_request` action in `REQUEUE_EVENTS`
-    # (scripts/desk-dispatch.py), or an `edited` that changed the PR body ((internal ref) D138.1, (internal ref)) on a head in this repo, since a fork's run gets no
+    # (scripts/desk/events/requeue.py), or an `edited` that changed the PR body ((internal ref) D138.1, (internal ref)) on a head in this repo, since a fork's run gets no
     # secrets. Every other PR event and every comment starts no runner. The concurrency
     # key above repeats this clause, and desk-dispatch-selftest evaluates both on every event.
     if: >-
@@ -323,7 +324,7 @@ jobs:
       # ((internal ref) D6 lever 1): a job bills a rounded-up minute, and a "still in
       # progress" verdict exits at ~20 s while every sibling completion starts
       # another run, so the script holds its slot until ~45 s after this stamp
-      # (ABSORB_UNTIL_SECONDS in scripts/desk-dispatch.py) and a burst of N
+      # (ABSORB_UNTIL_SECONDS in scripts/desk/events/dispatch.py) and a burst of N
       # completions costs two billed runs instead of about N/2, dropping nothing: every
       # run that shares a PR's group re-reads the head. First, before the mints; a
       # caller without this step gets no hold.
@@ -335,7 +336,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: org-config-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -346,7 +347,7 @@ jobs:
         id: org-config-token-try2
         if: steps.org-config-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -356,7 +357,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
         if: steps.org-config-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -408,7 +409,7 @@ jobs:
       # pre-check stops spends one (the the private source repo mint's revoke above, which the
       # checkout needs) instead of about five. `continue-on-error` and the `!=
       # 'false'` below make a crashed or silent pre-check `go`: this step can save a
-      # run, never lose one. The decision is `precheck` in scripts/desk-dispatch.py,
+      # run, never lose one. The decision is `precheck` in scripts/desk/events/precheck.py,
       # which calls `main`'s own functions -- none of it lives in this file.
       - name: Pre-check on the job's own token whether this run can fire at all
         id: precheck
@@ -419,7 +420,7 @@ jobs:
           DESK_REVIEWER: ${{ 'tracebloc-review' }}
         run: python3 .org-config-tools/scripts/desk-dispatch.py --precheck
       # A FLAKY BUG'S CARD. The pre-check counts a re-run's heal on the job's own token
-      # (`count_heal` in scripts/desk-dispatch.py), and an issue that token opens starts
+      # (`count_heal` in scripts/desk/events/flake.py), and an issue that token opens starts
       # no workflow, so add-to-kanban never places it. These two steps place it, the way
       # every filed bug is placed (nightly-red-issue.py `place`): a token from the same
       # App with `organization-projects: write`, the grant the nightly filers mint for a
@@ -433,7 +434,7 @@ jobs:
         id: board-token-try1
         if: steps.precheck.outputs.flaky != ''
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -445,7 +446,7 @@ jobs:
         id: board-token-try2
         if: steps.board-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -457,7 +458,7 @@ jobs:
         id: board-token
         if: steps.board-token-try2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -476,7 +477,7 @@ jobs:
       # SCOPED to the caller repo and to actions: write, for exactly one call: an
       # in-place re-run, as the App so the re-run's completion is a `workflow_run` the
       # caller sees, of a run behind a CANCELLED or FAILED required context on the live
-      # head, once per run (`heal_retryable` in scripts/desk-dispatch.py) -- no session
+      # head, once per run (`heal_retryable` in scripts/desk/events/heal.py) -- no session
       # can re-run one, and no other token here may. `continue-on-error`, DELIBERATELY:
       # a refused mint must not redden every dispatch, and the script refuses ONLY when
       # it finds a red it could have re-run. Minted on every event that gets past the
@@ -487,7 +488,7 @@ jobs:
         id: rerun-token-try1
         if: steps.precheck.outputs.go != 'false'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -498,7 +499,7 @@ jobs:
         id: rerun-token-try2
         if: steps.rerun-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -509,7 +510,7 @@ jobs:
         id: rerun-token
         if: steps.rerun-token-try2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -519,7 +520,7 @@ jobs:
       # A THIRD scoped mint, for exactly ONE read: the base branch's
       # required-status-context list, so a red check that is NOT required stops
       # holding the head while a red required one still does ((internal ref);
-      # `gate_required` / `required_contexts` in scripts/desk-dispatch.py) --
+      # `gate_required` / `required_contexts` in scripts/desk/primitives/gates.py) --
       # this repo's own fleet audits report on OTHER repos' live state, so one
       # repo drifting anywhere turned an inventory PR here red and the desk
       # stopped reviewing the PR that fixes the drift.
@@ -544,7 +545,7 @@ jobs:
         id: protection-token-try1
         if: steps.precheck.outputs.go != 'false'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -555,7 +556,7 @@ jobs:
         id: protection-token-try2
         if: steps.protection-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -566,7 +567,7 @@ jobs:
         id: protection-token
         if: steps.protection-token-try2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -592,12 +593,12 @@ jobs:
           DESK_FIRE_URL: ${{ (vars.DESK_ROUTINE_FIRE_URL) }}
           DESK_ROUTINE_TOKEN: ${{ secrets.DESK_ROUTINE_TOKEN }}
           # THE OTHER DESK ROUTINE ((internal ref); `FIRE_ROUTINES` in
-          # scripts/desk-dispatch.py): both lines, or neither, under ONE condition, so a
+          # scripts/desk/primitives/owners.py): both lines, or neither, under ONE condition, so a
           # URL never meets the other routine's token. A caller that passes neither
           # fires one routine, as before. desk-dispatch-selftest holds the shape.
           DESK_FIRE_URL_FAILOVER: ${{ ((vars.DESK_ROUTINE_FIRE_URL_2) != '' && secrets.DESK_ROUTINE_TOKEN_2 != '') && (vars.DESK_ROUTINE_FIRE_URL_2) || '' }}
           DESK_ROUTINE_TOKEN_FAILOVER: ${{ ((vars.DESK_ROUTINE_FIRE_URL_2) != '' && secrets.DESK_ROUTINE_TOKEN_2 != '') && secrets.DESK_ROUTINE_TOKEN_2 || '' }}
-          # THE DESK OWNERS ((internal ref); `desk_roster` in scripts/desk-dispatch.py):
+          # THE DESK OWNERS ((internal ref); `desk_roster` in scripts/desk/primitives/owners.py):
           # the roster the caller passes and its tokens. Empty is the desk without owners. The
           # org's own variable rides beside it, read here, so a caller that predates the roster
           # refuses under one instead of firing `reviewer`'s routines across owners.
