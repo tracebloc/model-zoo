@@ -18,6 +18,10 @@ class MyModel(nn.Module):
         self.model = torchvision.models.squeezenet1_0(
             pretrained=False, progress=True, num_classes=output_classes
         )
+        # torchvision's classifier ends in a ReLU: a class scored below 0 for every
+        # image gets no gradient and is never learned. The scores are logits, so they
+        # may be negative; the ReLU has no parameters, so saved weights still load.
+        self.model.classifier[2] = nn.Identity()
 
     def forward(self, x):
         return self.model(x)
