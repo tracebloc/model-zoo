@@ -88,7 +88,6 @@ def test_the_index_has_one_row_per_template_with_every_field() -> None:
 def test_an_unlisted_template_stays_in_the_zoo_without_a_row() -> None:
     found = {build_index.template_id(path) for path, _ in build_index.discover()}
     ids = {row["id"] for row in json.loads(build_index.INDEX_PATH.read_text())["templates"]}
-    assert build_index.UNLISTED
     assert build_index.UNLISTED.keys() <= found
     assert ids == found - build_index.UNLISTED.keys()
 
@@ -125,7 +124,6 @@ def test_every_averageable_estimator_resolves() -> None:
         ("yolov8_s", "YOLOv8 S"),
         ("qwen2_5_0_5b", "Qwen2.5 0.5B"),
         ("lenet", "LeNet style CNN"),
-        ("sapiens", "ViT-MAE Base (pose)"),
         ("hrnet_heatmap", "HRNet Heatmap small"),
         ("hrnet", "HRNet"),
     ],

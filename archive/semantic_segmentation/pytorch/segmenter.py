@@ -1,8 +1,5 @@
 """SegFormer-B0 under another name. Not the Segmenter of Strudel et al. (ICCV 2021); use ``segformer.py``, the same network and the same pretrained weights.
 
-The model list leaves this file out (``UNLISTED`` in ``tools/build_index.py``). It
-stays for the models already uploaded from it.
-
 Offline variant: the architecture is built from the inlined config below —
 no hub model id, no config fetch, no download at build time, so the template
 constructs anywhere, network or not. The pretrained tensors are delivered

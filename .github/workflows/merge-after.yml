@@ -2,7 +2,7 @@
 #
 # Self-contained copy of the reusable workflow `.github/workflows/merge-after.yml`
 # (blob 06b8b6f03590020a9f5018fff7fc77240592e1a4) folded with the private source repo's caller TEMPLATE for it,
-# `.github/caller-templates/merge-after-caller.yml` (blob e82b8701891356d9402b949717751921b438e95d), the file every
+# `.github/caller-templates/merge-after-caller.yml` (blob 49eae0e0a3e4b64e27c48059197be760efde58d1), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
 # reusables live in the private source repo. So this file carries the
