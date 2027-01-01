@@ -119,7 +119,6 @@ DETECTOR_EVERY = 5
 
 #: Templates that do not learn, each with its ticket. Strict: a fix has to take its line out.
 NOT_LEARNING = {
-    "image_classification/pytorch/squeezenet": "tracebloc/model-zoo#887",
     "semantic_segmentation/pytorch/oneformer": "tracebloc/model-zoo#891",
 }
 
