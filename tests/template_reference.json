@@ -26,7 +26,7 @@
   "object_detection/pytorch/yolov8_s": {"boxes": [15.8702, 110.212, 160.0, 89.6907, 160.0, 146.976], "scores": [0.964562, 0.717032, 0.632706, 0.803216, 0.684881, 0.598585]},
   "semantic_segmentation/pytorch/dinov3_seg": {"output": [0.125476, 0.125669, -0.874748, 0.102579, -0.610936, -0.0850875]},
   "semantic_segmentation/pytorch/dpt": {"output": [-1.74391, -2.85819, 2.81517, -2.60595, 2.23756, 0.785623]},
-  "semantic_segmentation/pytorch/oneformer": {"output": [16.1471, 17.3199, 87.1746, 10.6854, 63.0728, 43.1749]},
+  "semantic_segmentation/pytorch/oneformer": {"output": [43.1385, 86.7376, 475.747, 18.6653, 111.083, 5.92602]},
   "semantic_segmentation/pytorch/sam2": {"output": [0.729915, 0.538247, -0.15987, -0.260534, -0.188115, -1.49486]},
   "semantic_segmentation/pytorch/upernet": {"output": [0.329596, -0.51849, 0.498599, -0.679268, 0.789748, 0.603257]},
   "sentence_pair_classification/pytorch/bert_base_uncased": {"output": [-0.94525, 0.686846, -0.820223, 0.52451]},

@@ -118,9 +118,7 @@ OWN_SMALL = {
 DETECTOR_EVERY = 5
 
 #: Templates that do not learn, each with its ticket. Strict: a fix has to take its line out.
-NOT_LEARNING = {
-    "semantic_segmentation/pytorch/oneformer": "tracebloc/model-zoo#891",
-}
+NOT_LEARNING: dict[str, str] = {}
 
 
 def _rows() -> list[dict]:
