@@ -1,7 +1,7 @@
 # GENERATED FILE -- DO NOT EDIT BY HAND.
 #
 # Self-contained copy of the reusable workflow `.github/workflows/set-pr-status.yml`
-# (blob 521c54c7d2adfbe0b6585eac28e3d6d8446fdca4) folded with the private source repo's caller TEMPLATE for it,
+# (blob 6051e15c742fc7f751bd44350d98f4db7f30503a) folded with the private source repo's caller TEMPLATE for it,
 # `.github/caller-templates/set-pr-status-caller.yml` (blob 79d8de63a1888e45c0479b88f1cca60b0a3d0371), the file every
 # repo's caller is rendered from, for a PUBLIC repo: GitHub lets a
 # public repo `uses:` a reusable workflow only from a public repo, and the
@@ -161,7 +161,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: rank-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -172,7 +172,7 @@ jobs:
         id: rank-token-try2
         if: steps.rank-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -182,7 +182,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: rank-token
         if: steps.rank-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -247,7 +247,7 @@ jobs:
       - name: Mint an installation token
         id: app-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -268,7 +268,7 @@ jobs:
         id: app-token-try2
         if: steps.app-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -278,7 +278,7 @@ jobs:
       - name: Mint an installation token, retry 2
         id: app-token
         if: steps.app-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -377,6 +377,7 @@ jobs:
                       projectItems(first: 10) {
                         nodes {
                           id
+                          isArchived
                           project { number }
                           status: fieldValueByName(name: "Status") {
                             ... on ProjectV2ItemFieldSingleSelectValue { name }
@@ -404,6 +405,8 @@ jobs:
             # is about a card that moved between two points in time.
             CURRENT_STATUS=$(jq -r --arg n "$PROJECT_NUMBER" 'first(.data.repository.pullRequest.projectItems.nodes[]?
                   | select(.project.number == ($n | tonumber)) | .status.name) // ""' <<<"$RESP")
+            ARCHIVED=$(jq -r --arg n "$PROJECT_NUMBER" 'first(.data.repository.pullRequest.projectItems.nodes[]?
+                  | select(.project.number == ($n | tonumber)) | .isArchived) // ""' <<<"$RESP")
             # THE PR'S LIVE STATE, from that same response: `github.event.action`
             # is frozen at webhook time, and a `reopened` run queued while the PR
             # was closed AGAIN is a stale payload only a live read can expose
@@ -465,6 +468,7 @@ jobs:
                 addProjectV2ItemById(input: {projectId: $p, contentId: $c}) {
                   item {
                     id
+                    isArchived
                     status: fieldValueByName(name: "Status") {
                       ... on ProjectV2ItemFieldSingleSelectValue { name }
                     }
@@ -475,6 +479,7 @@ jobs:
             reject_graphql_errors "$ADD_RESP" "PR #$PR_NUMBER add-to-project write" || exit 1
             ITEM_ID=$(jq -r '.data.addProjectV2ItemById.item.id // empty' <<< "$ADD_RESP")
             CURRENT_STATUS=$(jq -r '.data.addProjectV2ItemById.item.status.name // ""' <<< "$ADD_RESP")
+            ARCHIVED=$(jq -r '.data.addProjectV2ItemById.item.isArchived // ""' <<< "$ADD_RESP")
           fi
 
           if [ -z "$ITEM_ID" ] || [ "$ITEM_ID" = "null" ]; then
@@ -534,6 +539,27 @@ jobs:
             echo "::notice::PR #$PR_NUMBER was reopened out of '$CURRENT_STATUS' -- that column" \
                  "records a closure THIS event revokes, not shipped work, so Status=$STATUS_NAME" \
                  "is written."
+            # THE DAILY ARCHIVE TAKES A CANCELLED CARD WITHIN HOURS, and GitHub refuses any
+            # write to an archived one ((internal ref)). Only this arm brings a card back.
+            if [ "${ARCHIVED:-}" = "true" ]; then
+              for _a in 1 2 3; do
+                _arc=0
+                # shellcheck disable=SC2016  # the $names here are GraphQL variables, not shell - keep literal
+                UNARCH_RESP=$(gh api graphql -f query='
+                  mutation($p: ID!, $i: ID!) {
+                    unarchiveProjectV2Item(input: {projectId: $p, itemId: $i}) { item { id } }
+                  }' -F p="$PROJECT_ID" -F i="$ITEM_ID" 2>&1) || _arc=$?
+                if [ "$_a" -lt 3 ] && graphql_transient "$UNARCH_RESP"; then
+                  echo "::warning::PR #$PR_NUMBER unarchive write met a GitHub-side error (attempt $_a/3), retrying: $UNARCH_RESP"
+                  sleep $((_a * 5))
+                  continue
+                fi
+                [ "$_arc" -eq 0 ] || { echo "::error::PR #$PR_NUMBER unarchive write failed (attempt $_a/3): $UNARCH_RESP" >&2; exit 1; }
+                reject_graphql_errors "$UNARCH_RESP" "PR #$PR_NUMBER unarchive write" || exit 1
+                break
+              done
+              echo "→ PR #$PR_NUMBER card taken out of the archive"
+            fi
           elif [ "$CURRENT_RANK" -ge "$MERGED_FLOOR" ]; then
             echo "::notice::PR #$PR_NUMBER is at '$CURRENT_STATUS', at or beyond the first" \
                  "post-merge column -- NOT writing Status=$STATUS_NAME. This event's payload" \
@@ -605,7 +631,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it)
         id: org-config-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -616,7 +642,7 @@ jobs:
         id: org-config-token-try2
         if: steps.org-config-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -626,7 +652,7 @@ jobs:
       - name: Mint a read-only token for org-config (private; the caller's own token cannot read it), retry 2
         id: org-config-token
         if: steps.org-config-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -691,7 +717,7 @@ jobs:
       - name: Mint an installation token
         id: app-token-try1
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -707,7 +733,7 @@ jobs:
         id: app-token-try2
         if: steps.app-token-try1.outcome == 'failure'
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -717,7 +743,7 @@ jobs:
       - name: Mint an installation token, retry 2
         id: app-token
         if: steps.app-token-try2.outcome == 'failure'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_TRAIN_APP_ID }}
           private-key: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
